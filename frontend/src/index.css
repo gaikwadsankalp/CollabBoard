@@ -5,3 +5,9 @@
   color: #18251f;
   background: #f5f7f4;
 }
+
+label { display: grid; gap: .4rem; font-weight: 500; }
+input { background: white; border: 1px solid #a8b6ad; border-radius: .5rem; padding: .7rem .9rem; }
+button { background: #18543c; color: white; border-radius: .5rem; padding: .75rem 1.25rem; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 3px solid #398c69; outline-offset: 2px; }

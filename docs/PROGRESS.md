@@ -92,3 +92,29 @@ The task/project and task/assignee composite foreign keys protect tenant relatio
 The initial verification failed during JDBC startup because the database rejected the Windows JVM timezone alias Asia/Calcutta. The backend now selects UTC before Spring starts, and integration tests invoke that same entry point. The host timezone is unaffected. Maven also reported an HTTP 401 for optional Flyway community repository prefix metadata. The required artifacts resolved and both builds succeeded.
 
 Maven Failsafe binds container tests to integration-test and verify. The Dockerfile packages the application during image construction. Run Maven verify on a Docker-capable host for the complete suite. No skip flags are configured.
+
+## Phase 3 — 22 November 2026
+
+**Exit criterion met:** registration, login, session restoration, refresh rotation, logout and the current-user endpoint are implemented. The full backend verification and frontend checks passed. Phase 4 awaits project-owner approval.
+
+### Delivered
+
+- Registration uses the existing case-insensitive database uniqueness constraint. Passwords use BCrypt cost 12. Login performs a BCrypt comparison for unknown users and returns the same error as a wrong password.
+- HS256 access JWTs use the configured Base64 secret, a 15-minute default expiry and an access-token type claim. The React client keeps bearer tokens in memory. Login and registration establish the refresh and CSRF cookies. The API returns account DTOs.
+- A 256-bit random opaque refresh token is stored as its SHA-256 digest. Rotation locks the account and token inside one PostgreSQL transaction, revokes the predecessor and links its replacement. Reuse commits family revocation before returning 401. Logout revokes the family and clears both cookies. The cleanup job retains old token evidence for seven days after expiry or revocation.
+- Refresh and logout enforce Spring Security double-submit validation using the X-XSRF-TOKEN header, plus the configured Origin or fallback Referer check. The HttpOnly refresh cookie is scoped to /api/auth. Production startup requires Secure cookies. Security errors carry stable codes and request denials and reuse events carry correlation IDs.
+- Endpoint/IP and normalized email counters use the roadmap's bounded in-memory limiter for Phase 3. Valid refresh tokens resolve the email server-side. Limits are ten per minute per key with Retry-After on 429. Redis-backed counters remain Phase 7. No database migration was needed.
+- The React UI has login and registration forms, startup session restoration, a protected account view, current-user lookup and logout. A single Axios instance coordinates one in-flight refresh and retries an eligible protected request once. Separate tabs can race and require a new login.
+
+### Verification
+
+| Command or check | Observed result |
+| --- | --- |
+| `./mvnw.cmd -B -ntp clean verify` from backend/ | BUILD SUCCESS. Surefire ran 4 unit tests. Failsafe ran 32 integration tests, including 12 authentication cases, 19 schema cases and the existing health test. Zero failures, errors or skips. |
+| Authentication integration tests on PostgreSQL 16 and Redis 7 Testcontainers | Checked successful registration, login and current-user lookup, BCrypt storage, duplicate or invalid registration, generic login failures, missing/expired/tampered/wrong-type bearer tokens, 401/403 responses, hash-only refresh storage, expiry, rotation, replay, family isolation, cookie flags, logout, both CSRF routes, Origin/Referer validation, throttling and credential-free correlated denial logging. |
+| Two worker threads released by a latch with the same refresh cookie | Exactly one 200 and one 401. A follow-up refresh with the winner's replacement returned 401. |
+| `npm --prefix frontend ci`, `npm --prefix frontend test`, `npm --prefix frontend run build` | Clean install succeeded. Both Vitest files passed (4 tests), covering form validation, protected routing, coordinated refresh/retry and failed refresh. TypeScript and Vite production build passed. |
+| `docker compose up --build -d --wait` and `docker compose ps` | Both images built and all four services ran. The stack is available for local review. |
+| PowerShell HTTP probes and headless Edge against Compose | Direct and proxied health returned UP. Anonymous GET /api/me returned 401. A fresh browser visiting / rendered the sign-in form. |
+
+The backend image runs Maven package, including unit tests. The host Maven verify run executes Testcontainers. Maven emitted the previously observed optional Flyway metadata warning. The build resolved its required dependencies. The live browser check covered the signed-out entry point. Authentication state changes were checked by the backend and frontend suites above.

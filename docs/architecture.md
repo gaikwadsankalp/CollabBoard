@@ -24,6 +24,14 @@ Passwords use BCrypt. A 15-minute HS256 access JWT stays in memory. On reload th
 
 The refresh cookie is HttpOnly, scoped to /api/auth, Secure in production and SameSite=Lax by default. Refresh and logout require the readable root-scoped XSRF-TOKEN cookie and a constant-time match with the X-XSRF-TOKEN header. Check Origin, falling back to Referer, against configured allowed origins. If both are absent, the double-submit check still applies. Other protected endpoints use bearer authentication.
 
+### Phase 3 implementation
+
+BCrypt uses cost 12. Login checks a dummy BCrypt hash for unknown addresses and returns the same credentials error for a wrong password. PostgreSQL arbitrates simultaneous registrations through its case-insensitive email index. JWT verification restricts the signature algorithm to HS256 and requires the access type, a UUID subject, issuance time and expiry.
+
+For cookie operations the service first resolves the token hash to a user ID, locks the user row, then locks and reads the token row. The user lock serializes rotations, reuse and logout even when callers present different generations of a family. A valid rotation writes the successor and revokes and links its predecessor in one commit. On reuse the transaction returns an empty result after revoking the family. The controller sends 401 after that transaction has completed. A daily job removes rows whose expiry or revocation is over seven days old.
+
+Spring Security enforces header-only double-submit validation on the two cookie-authenticated POST routes. The refresh cookie is HttpOnly at /api/auth. The readable CSRF cookie uses /. Both use Secure in production and configured Lax or Strict SameSite. The request filter validates the browser origin against the allowlist. nginx replaces incoming forwarded client-address information at the proxy boundary. Security failures use ProblemDetail, and log events carry a server-generated request ID. The client keeps access tokens in memory, restores on startup and retries a protected request at most once after refresh.
+
 ## Storage and concurrency
 
 Users join organizations through organization_members. Organizations own invitations and projects. Projects own tasks and history, tasks own comments, and users own refresh-token families. UUID keys, timestamptz audit times, enum checks and case-insensitive unique indexes protect stored data. Composite foreign keys keep a task in its project's organization and restrict assignees to current members. Removing a membership clears only assigned_to. PostgreSQL 16 supports specifying the affected column. History keeps the task UUID and title snapshot after deletion, with its project and organization still enforced. [PostgreSQL 16 foreign keys](https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-FK)

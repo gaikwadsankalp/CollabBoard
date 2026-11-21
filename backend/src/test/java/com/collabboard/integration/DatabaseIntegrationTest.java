@@ -14,6 +14,14 @@ import org.testcontainers.utility.DockerImageName;
 @ActiveProfiles("test")
 @Import(DatabaseIntegrationTest.Containers.class)
 public abstract class DatabaseIntegrationTest {
+    @org.springframework.test.context.DynamicPropertySource
+    static void authKey(org.springframework.test.context.DynamicPropertyRegistry properties) {
+        byte[] bytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        String key = java.util.Base64.getEncoder().encodeToString(bytes);
+        properties.add("auth.jwt-secret", () -> key);
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Containers {
         @Bean

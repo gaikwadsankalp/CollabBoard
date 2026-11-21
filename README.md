@@ -1,6 +1,6 @@
 # CollabBoard
 
-CollabBoard is a multi-tenant project collaboration application in development. The local stack includes the Java 21 / Spring Boot backend, a React / TypeScript / Tailwind landing page and a local four-service stack. The page displays the backend's current health on load. Phase 2 adds the PostgreSQL schema and persistence layer. Account and board workflows are scheduled for later phases.
+CollabBoard is a multi-tenant project collaboration application in development. The four-service stack includes a Java 21 / Spring Boot API and a React / TypeScript frontend. Users can register, sign in, reload a session and sign out. The protected home page displays the current user and service health. Organization and board workflows belong to later phases.
 
 ## Run with Docker Desktop
 
@@ -53,6 +53,24 @@ npm --prefix frontend run dev
 
 Vite proxies /api and /ws in development. In Compose, nginx serves the built SPA and proxies those paths using BACKEND_URL at container startup. Both proxies expose the public Actuator health check at /api/health. The current frontend reads that endpoint when the page loads.
 
+## Accounts and sessions
+
+Open /register to create an account or /login to sign in. Registration accepts a name, email and password. Passwords require at least eight characters and at most 72 UTF-8 bytes for BCrypt. The browser keeps the access JWT in memory and restores the session through an HttpOnly refresh cookie on reload.
+
+| Method and path | Result |
+| --- | --- |
+| POST /api/auth/register | 201 with Location /api/me, user, access token and session cookies |
+| POST /api/auth/login | 200 with the same session payload |
+| GET /api/me | 200 with the account ID, name and email for the bearer token |
+| POST /api/auth/refresh | 200 with a replacement refresh cookie, access token and user |
+| POST /api/auth/logout | 204, revokes the refresh family and expires both cookies |
+
+Refresh and logout require the X-XSRF-TOKEN header matching the readable XSRF-TOKEN cookie. The backend checks Origin, or Referer when Origin is absent. Set CORS_ALLOWED_ORIGINS to exact public origins. For production use HTTPS, a randomly generated Base64 JWT_SECRET of at least 32 decoded bytes and COOKIE_SECURE=true. The default access lifetime is 15 minutes and the refresh lifetime is seven days.
+
+Reusing a rotated token revokes its entire family. Simultaneous refreshes in different tabs can require a new login. Axios shares one in-flight refresh within a tab. Logout ends refresh capability and clears client state. An already-issued access JWT expires at its signed deadline.
+
+Phase 3 limits registration, login and refresh in backend memory. Each endpoint allows ten attempts per minute per IP, with a separate account/email budget when available. Counters reset on backend restart. Redis-backed counters are planned for Phase 7. The local Compose backend port is loopback-only. Keep backend access behind a trusted proxy when deploying, since the server consumes forwarded headers.
+
 ## PostgreSQL schema
 
 Flyway applies the versioned SQL in [db/migration](backend/src/main/resources/db/migration) at startup. Hibernate validates the entity mappings against the migrated database. Add a new numbered migration for subsequent changes so previously applied checksums remain valid.
@@ -66,6 +84,7 @@ Push-Location backend
 ./mvnw.cmd -B verify
 Pop-Location
 npm --prefix frontend ci
+npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
