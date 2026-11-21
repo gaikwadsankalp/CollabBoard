@@ -1,0 +1,5 @@
+server:
+  shutdown: graceful
+spring:
+  datasource:
+    password: ${POSTGRES_PASSWORD}

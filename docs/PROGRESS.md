@@ -37,3 +37,31 @@ Node 24 is an LTS line. Section 13 specifies current LTS for CI, which is Node 2
 ### Deferred
 
 PostgreSQL row-level security, cross-instance WebSocket fan-out, measured title-search indexes, dark mode and extra notification types are optional after Phase 11 passes. Membership caching would additionally require reliable invalidation and revocation tests.
+
+## Phase 1 — 21 November 2026
+
+**Exit criterion met:** the backend, frontend, PostgreSQL and Redis started together. The project owner approved Phase 1 after starting Docker Desktop. Phase 2 awaits separate approval.
+
+### Delivered
+
+The backend uses Java 21, Spring Boot 3.5.16 (the highest stable 3.x returned by Maven Central), Maven 3.10.1 via Apache Maven Wrapper 3.3.4, dev/test/prod profiles, and Actuator with JDBC and Redis health contributors. The React 19 landing page reads the live health status through a relative /api/health alias. Vite and nginx map that alias to /actuator/health and proxy the planned /api and /ws paths. Node 24 matches the local LTS major. Vite 8, strict TypeScript and Tailwind 4 are pinned by the frontend lockfile. Tailwind 4 uses its Vite plugin and CSS import.
+
+Added multi-stage Dockerfiles, a four-service Compose file, a persistent database volume, loopback port bindings, an environment template and a PowerShell setup guide. Created a local ignored .env with independent random values for the database password and future JWT signing secret. Authentication configuration is reserved for its roadmap phase.
+
+### Verification on Windows and Linux containers
+
+| PowerShell command or check | Observed result |
+| --- | --- |
+| `docker info --format '{{.ServerVersion}} {{.OSType}}'` | Docker Desktop returned 29.8.1 linux when accessed outside the workspace sandbox. |
+| `./mvnw.cmd -B verify` from backend/ | BUILD SUCCESS. Packaged the executable jar. Tests run 1, failures 0, errors 0, skipped 0. |
+| `npm --prefix frontend ci` | Clean lockfile installation succeeded. npm reported 0 vulnerabilities. |
+| `npm --prefix frontend run build` | TypeScript check and Vite 8.3.8 production build succeeded. Vite transformed 15 modules. |
+| `docker compose config --quiet` | Exit 0. |
+| `docker compose up --build -d --wait` | Exit 0. Built both images. Linux Maven build also ran 1 test with 0 failures, errors or skips. |
+| `docker compose ps` | Backend, PostgreSQL and Redis healthy. Frontend running and published at localhost:3000. |
+| `docker compose exec -T backend id -u` | 10001. |
+| `Invoke-WebRequest http://localhost:8080/actuator/health` and `Invoke-WebRequest http://localhost:3000/api/health` | Both HTTP 200 with status UP. |
+| `Invoke-WebRequest http://localhost:3000/` | HTTP 200 with the CollabBoard HTML title. |
+| Headless Microsoft Edge loading http://localhost:3000/ with a fresh profile | Rendered the CollabBoard heading and Operational status from the live API. |
+
+The first image pulls hit a Docker Hub DNS failure and a truncated Temurin layer. Retrying with the same image tags completed successfully. Host permissions were needed for Docker Desktop, dependency downloads and localhost probes. The Compose stack was left running for review. This phase has no schema migrations or domain features.
