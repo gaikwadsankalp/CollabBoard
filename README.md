@@ -1,6 +1,6 @@
 # CollabBoard
 
-CollabBoard is a multi-tenant project collaboration application in development. Phase 1 provides the Java 21 / Spring Boot backend, a React / TypeScript / Tailwind landing page and a local four-service stack. The page displays the backend's current health on load. Accounts, boards and tenant data are scheduled for later phases.
+CollabBoard is a multi-tenant project collaboration application in development. The local stack includes the Java 21 / Spring Boot backend, a React / TypeScript / Tailwind landing page and a local four-service stack. The page displays the backend's current health on load. Phase 2 adds the PostgreSQL schema and persistence layer. Account and board workflows are scheduled for later phases.
 
 ## Run with Docker Desktop
 
@@ -53,7 +53,13 @@ npm --prefix frontend run dev
 
 Vite proxies /api and /ws in development. In Compose, nginx serves the built SPA and proxies those paths using BACKEND_URL at container startup. Both proxies expose the public Actuator health check at /api/health. The current frontend reads that endpoint when the page loads.
 
-## Verify the scaffold
+## PostgreSQL schema
+
+Flyway applies the versioned SQL in [db/migration](backend/src/main/resources/db/migration) at startup. Hibernate validates the entity mappings against the migrated database. Add a new numbered migration for subsequent changes so previously applied checksums remain valid.
+
+Each organization must have exactly one OWNER when a transaction commits. Create the organization and its first OWNER together. Transfers demote the old owner before promoting the new one in the same transaction. PostgreSQL also enforces project and assignee tenant boundaries. Removing a membership clears only that assignee from tasks in that organization. Task history retains the task UUID and title after a task is deleted.
+
+## Verify the build and database
 
 ```powershell
 Push-Location backend
@@ -63,4 +69,4 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-The backend test checks the public liveness response with the test profile. The full Compose check above exercises the database and Redis health contributors. The frontend build type-checks the source and creates the production assets. See [progress](docs/PROGRESS.md) for measured results and [architecture](docs/architecture.md) for the planned application design.
+Run Maven verify with Docker Desktop available. Maven Failsafe starts disposable PostgreSQL 16 and Redis 7 containers, runs the real Flyway migration and validates the JPA mappings. Tests exercise ownership at commit, required columns, relational constraints, scoped lookups and the public liveness response. The image build runs Maven package. Full integration verification runs on the host where Testcontainers can reach Docker. The full Compose check above exercises the database and Redis health contributors. The frontend build type-checks the source and creates the production assets. See [progress](docs/PROGRESS.md) for measured results and [architecture](docs/architecture.md) for the planned application design.

@@ -4,7 +4,7 @@ COPY .mvn .mvn
 COPY mvnw pom.xml ./
 RUN chmod +x mvnw
 COPY src src
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp verify
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

@@ -65,3 +65,30 @@ Added multi-stage Dockerfiles, a four-service Compose file, a persistent databas
 | Headless Microsoft Edge loading http://localhost:3000/ with a fresh profile | Rendered the CollabBoard heading and Operational status from the live API. |
 
 The first image pulls hit a Docker Hub DNS failure and a truncated Temurin layer. Retrying with the same image tags completed successfully. Host permissions were needed for Docker Desktop, dependency downloads and localhost probes. The Compose stack was left running for review. This phase has no schema migrations or domain features.
+
+## Phase 2 — 21 November 2026
+
+**Exit criterion met:** the V1 Flyway migration applied to clean PostgreSQL 16 Testcontainers, Hibernate started with schema validation enabled, and the database integration suite passed. Phase 3 requires project-owner approval.
+
+### Persistence and integrity
+
+V1 creates all nine domain tables, required columns, foreign keys, enum and length checks, expression and partial unique indexes, and indexes for the Section 6 query paths. Each entity has a JPA mapping and a repository. Tenant reads require organization scope or matching membership. Authentication, service authorization and REST workflows remain in their scheduled phases.
+
+A partial unique index rejects a second OWNER immediately. Deferred triggers check the organization on creation and the affected organizations after membership changes. Integration tests commit directly against PostgreSQL, including attempts to create an ownerless organization, remove or demote the sole owner, or move the owner to another organization. Creating a team with its owner, transferring ownership atomically and deleting the whole team are covered. TRUNCATE protection covers the statement-level path that bypasses row triggers.
+
+The task/project and task/assignee composite foreign keys protect tenant relationships. Deleting a membership clears only the same organization's assignment. The history/project composite foreign key and independent task snapshot preserve history through task deletion.
+
+### Verification
+
+| PowerShell command or check | Result |
+| --- | --- |
+| `./mvnw.cmd -B -ntp clean verify` from backend/ | BUILD SUCCESS. Maven Failsafe ran 20 integration tests (19 database cases and the existing public liveness test), 0 failures, 0 errors, 0 skipped. |
+| Fresh PostgreSQL 16 and Redis 7 Testcontainers in the verification run | Each Spring test context migrated its empty database to V1 and initialized JPA in validate mode. Flyway validation passed, with no pending migrations and zero migrations executed on reapply. |
+| Constraint and repository tests | Verified the required-column nullability contract, duplicate email and project names, ownership, tenant-bound project and assignee references, scoped reads, assignee removal, invitation replacement, retained history, enum and token constraints, and transactional JPA creation of an organization with its OWNER. |
+| `docker compose up --build -d --wait` | Exit 0. Backend and frontend images built. The existing Compose database volume was preserved and migrated. |
+| `docker compose exec -T postgres psql -U collabboard -d collabboard -c 'SELECT version, script, checksum, success FROM flyway_schema_history ORDER BY installed_rank'` | One row, version 1, V1__collabboard_schema.sql, checksum -1396462287, success true. |
+| `docker compose ps` and `Invoke-RestMethod` against http://localhost:8080/actuator/health and http://localhost:3000/api/health | Four services running, both health statuses UP. Stack left running. |
+
+The initial verification failed during JDBC startup because the database rejected the Windows JVM timezone alias Asia/Calcutta. The backend now selects UTC before Spring starts, and integration tests invoke that same entry point. The host timezone is unaffected. Maven also reported an HTTP 401 for optional Flyway community repository prefix metadata. The required artifacts resolved and both builds succeeded.
+
+Maven Failsafe binds container tests to integration-test and verify. The Dockerfile packages the application during image construction. Run Maven verify on a Docker-capable host for the complete suite. No skip flags are configured.

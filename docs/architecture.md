@@ -28,11 +28,23 @@ The refresh cookie is HttpOnly, scoped to /api/auth, Secure in production and Sa
 
 Users join organizations through organization_members. Organizations own invitations and projects. Projects own tasks and history, tasks own comments, and users own refresh-token families. UUID keys, timestamptz audit times, enum checks and case-insensitive unique indexes protect stored data. Composite foreign keys keep a task in its project's organization and restrict assignees to current members. Removing a membership clears only assigned_to. PostgreSQL 16 supports specifying the affected column. History keeps the task UUID and title snapshot after deletion, with its project and organization still enforced. [PostgreSQL 16 foreign keys](https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-FK)
 
-A partial unique index caps ownership at one. A deferred membership trigger checks the final owner count at commit. A membership trigger alone cannot observe insertion of an organization with zero membership rows. Phase 2 should also check new organizations at commit and test that direct insert, alongside normal creation with its OWNER. Ownership-changing operations lock the organization and re-read roles. Transfer demotes and flushes before promoting in the same transaction.
+A partial unique index caps ownership at one. A deferred membership trigger checks the final owner count at commit. A membership trigger alone cannot observe insertion of an organization with zero membership rows. V1 therefore checks organization insertion and ID changes at commit. Membership changes check both affected organizations when a row moves. Whole-organization deletion can cascade, while truncating memberships with surviving organizations fails. Integration tests exercise each lifecycle on PostgreSQL 16. Ownership-changing operations lock the organization and re-read roles. Transfer demotes and flushes before promoting in the same transaction.
 
 Invitations use a one-time link and a stored hash. Lock the organization, revoke an expired pending invitation and flush before replacement. A partial unique index on organization and normalized email prevents two pending invitations. A live duplicate returns 409. Acceptance validates expiry, revocation, prior use and the signed-in email.
 
 Task editing uses optimistic locking because users can leave forms open between reads and writes. Updates and moves carry the observed version. A stale or racing write gets 409 with STALE_VERSION and the current authorized task. The move persists status and position. Short database locks are reserved for operations such as token rotation and ownership transfer. Board, assignment, due-date and chronological history indexes follow the access paths in Section 6.
+
+### Phase 2 persistence boundary
+
+The V1 migration creates nine domain tables. Flyway records its checksum and Hibernate validates mappings on startup. The backend uses UTC for JDBC connections and maps timestamps to Instant. A task due date is a LocalDate. Scoped repository reads carry the organization ID, join through the task for comments, or require a matching membership for organization lookup. Request authorization and ownership-transfer services remain later phases.
+
+```text
+users ----< organization_members >---- organizations ----< projects ----< tasks ----< comments
+  |                                        |                  |
+  +----< refresh_tokens                    +----< invitations +----< task_history
+```
+
+The database enforces the project/organization pair for both tasks and history. The separate assignee membership foreign key can clear assigned_to without altering organization_id. History references a project and keeps a task snapshot. Creator, inviter, author and actor columns reference users so historical attribution can survive membership removal.
 
 ## REST and events
 
