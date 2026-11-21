@@ -1,0 +1,47 @@
+# CollabBoard architecture
+
+Phase 0 design review, 21 November 2026. The master prompt governs implementation. This document describes the planned system.
+
+## Deployment and request path
+
+The React and strict TypeScript SPA uses relative URLs. Vite in development and nginx in Compose proxy REST under `/api` and SockJS under `/ws`, including WebSocket upgrades. nginx reads its upstream from `BACKEND_URL` at runtime. A single browser origin keeps cookie scope and origin validation consistent. The backend honors forwarded headers from its trusted proxy.
+
+```text
+Browser -> Vite or nginx -> Spring Boot modular monolith -> PostgreSQL 16
+                                   |                    -> Redis 7
+                                   +-> STOMP broker -> subscribed browsers
+```
+
+One Java 21 / Spring Boot 3.x application owns the transaction that changes a task and writes its history. Splitting those responsibilities into microservices would require coordination across services. Keep Maven Wrapper and layered packages under backend/, the Vite app and tests under frontend/, and Compose at the repository root. Phase 1 supplies the build manifests, Dockerfiles and dev/test/prod profiles. Flyway owns schema changes and Hibernate validates the result.
+
+## Identity and tenant access
+
+The JWT filter authenticates the user. Controllers validate request records and return response DTOs. For each tenant operation the service checks current membership and role through OrgAccessService in PostgreSQL. For an ID-only route, resolve the stored owner organization with a caller-membership-scoped projection, then use an organization-scoped repository operation. Check every related ID against the same organization. This reconciles resource-first authorization with the prohibition on plain tenant findById calls. Cross-tenant and missing resources both return 404 to conceal existence. A known member with insufficient privileges receives 403.
+
+Projects are visible to all organization members. Any member can create tasks and comments. A MEMBER can edit, move and assign tasks they created or are assigned to, delete tasks they created and delete their own comments. ADMIN and OWNER manage projects and any task or comment. ADMIN can invite or remove MEMBERs and revoke invitations. OWNER can also invite ADMINs, change roles, transfer ownership and rename or delete the organization. The sole OWNER can leave only after transfer. Section 5 supplies the complete permission matrix.
+
+Passwords use BCrypt. A 15-minute HS256 access JWT stays in memory. On reload the SPA restores the session by refreshing. PostgreSQL stores SHA-256 hashes of random 256-bit refresh tokens with a seven-day lifetime. PostgreSQL gives rotation, replacement and revocation one durable transaction independent of Redis availability. Lock or conditionally consume the old row before inserting the replacement. Reuse revokes the family, and that revocation must commit even when the response is 401. Concurrent refreshes can force re-login across tabs. Axios coalesces refreshes within one client and retries each waiting request once. Logout revokes the family and clears the cookie.
+
+The refresh cookie is HttpOnly, scoped to /api/auth, Secure in production and SameSite=Lax by default. Refresh and logout require the readable root-scoped XSRF-TOKEN cookie and a constant-time match with the X-XSRF-TOKEN header. Check Origin, falling back to Referer, against configured allowed origins. If both are absent, the double-submit check still applies. Other protected endpoints use bearer authentication.
+
+## Storage and concurrency
+
+Users join organizations through organization_members. Organizations own invitations and projects. Projects own tasks and history, tasks own comments, and users own refresh-token families. UUID keys, timestamptz audit times, enum checks and case-insensitive unique indexes protect stored data. Composite foreign keys keep a task in its project's organization and restrict assignees to current members. Removing a membership clears only assigned_to. PostgreSQL 16 supports specifying the affected column. History keeps the task UUID and title snapshot after deletion, with its project and organization still enforced. [PostgreSQL 16 foreign keys](https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-FK)
+
+A partial unique index caps ownership at one. A deferred membership trigger checks the final owner count at commit. A membership trigger alone cannot observe insertion of an organization with zero membership rows. Phase 2 should also check new organizations at commit and test that direct insert, alongside normal creation with its OWNER. Ownership-changing operations lock the organization and re-read roles. Transfer demotes and flushes before promoting in the same transaction.
+
+Invitations use a one-time link and a stored hash. Lock the organization, revoke an expired pending invitation and flush before replacement. A partial unique index on organization and normalized email prevents two pending invitations. A live duplicate returns 409. Acceptance validates expiry, revocation, prior use and the signed-in email.
+
+Task editing uses optimistic locking because users can leave forms open between reads and writes. Updates and moves carry the observed version. A stale or racing write gets 409 with STALE_VERSION and the current authorized task. The move persists status and position. Short database locks are reserved for operations such as token rotation and ownership transfer. Board, assignment, due-date and chronological history indexes follow the access paths in Section 6.
+
+## REST and events
+
+The JSON API groups auth, organizations, members, invitations, projects, tasks, comments, history, activity and dashboard resources under /api. Creation returns 201 with Location and deletion returns 204. Lists whitelist sort fields, cap page size at 100 and return page metadata. The board groups tasks by status in position order with a documented per-column limit. ProblemDetail carries a stable code and field errors where relevant. Public health exposes minimal status. OpenAPI and Swagger UI are available in dev.
+
+STOMP authenticates the bearer JWT on CONNECT. SUBSCRIBE permits only an authorized project topic or the caller's notification queue. Clients cannot publish to broadcast topics. Close sessions at token expiry and terminate affected sessions after membership removal. The in-memory broker fits the single backend instance. Multiple replicas would require a shared relay or fan-out mechanism. Publish task and comment events only after commit. The client subscribes while viewing a board, reconnects with a fresh token and uses task versions to discard stale updates.
+
+## Redis and verification
+
+Check membership in PostgreSQL on every dashboard read. Cache only organization-wide aggregates as JSON under dashboard:{orgId} for 30 seconds. Fetch personal tasks separately. Evict after committed task or project changes. This applies Section 10's specific cache key to data shared by authorized organization members. A CacheErrorHandler falls back to PostgreSQL. Rate-limit counters expire with their window and fall back to an in-memory limiter during an outage. Rate-limit responses carry 429 and Retry-After.
+
+Runtime verification begins with the Phase 1 builds, Compose startup, frontend load and health check. Later phases must exercise constraints and concurrent transactions against PostgreSQL 16, Redis outage behavior, tenant boundaries over REST and STOMP, and browser flows. The mandatory tests and their phase gates remain in master prompt Sections 12 and 14.
