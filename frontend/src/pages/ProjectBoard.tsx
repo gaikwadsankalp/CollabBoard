@@ -1,3 +1,6 @@
+import { FormDialog } from '../components/ProjectForm'
+import { TaskDiscussion } from '../components/TaskDiscussion'
+import { ProjectActivity } from '../components/ActivityFeed'
 import { TaskBoard } from '../components/TaskBoard'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -24,6 +27,8 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
   const client = useQueryClient()
   const location = useLocation()
   const navigate = useNavigate()
+  const [discussion, setDiscussion] = useState<Task | null>(null)
+  const [activity, setActivity] = useState(false)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState<{ status: Status; task?: Task } | null>(null)
   const [message, setMessage] = useState<string>(location.state?.message ?? '')
@@ -45,6 +50,8 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
   const tasks = useQuery({ queryKey: ['tasks', id, filters, page], queryFn: () => projects.tasks(id, page, filters), enabled: list })
   const manager = org.role !== 'MEMBER'
   function changed(text: string) {
+    void client.invalidateQueries({ queryKey: ['activity', id] })
+    void client.invalidateQueries({ queryKey: ['dashboard', org.id] })
     setForm(null); setMessage(text); setError('')
     void client.invalidateQueries({ queryKey: ['board', id] })
     void client.invalidateQueries({ queryKey: ['tasks', id] })
@@ -68,7 +75,7 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
       {t.description && <p>{t.description}</p>}
       <p>{t.priority} · {t.assigneeId ? assignee?.name ?? 'Assigned' : 'Unassigned'}{t.dueDate && ' · ' + t.dueDate}</p>
       {list && <p>{columnNames[t.status]}</p>}
-      <div className="actions">{(manager || t.createdBy === userId || t.assigneeId === userId) &&
+      <div className="actions"><button className="secondary" onClick={() => setDiscussion(t)}>Discussion</button>{(manager || t.createdBy === userId || t.assigneeId === userId) &&
         <button className="secondary" disabled={!members.data || busy} onClick={() => setForm({ status: t.status, task: t })}>Edit task</button>}
         {(manager || t.createdBy === userId) && <button className="secondary" disabled={busy} onClick={() => remove(t)}>Delete task</button>}</div>
     </>
@@ -100,10 +107,18 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
       <TaskBoard board={board.data} card={card} canMove={t => !busy && (manager || t.createdBy === userId || t.assigneeId === userId)}
         add={members.data ? status => setForm({ status }) : undefined} showAll={s => { setList(true); filter('status', s) }}
         reload={async () => { await Promise.all([client.invalidateQueries({ queryKey: ['board', id] }),
-          client.invalidateQueries({ queryKey: ['tasks', id] })]) }}
+          client.invalidateQueries({ queryKey: ['tasks', id] }), client.invalidateQueries({ queryKey: ['activity', id] })]) }}
         report={(text, failed) => { setError(failed ? text : ''); setMessage(failed ? '' : text) }} />}
+    <button className="secondary" aria-expanded={activity} onClick={() => setActivity(!activity)}>{activity ? 'Hide project activity' : 'Show project activity'}</button>
+    {activity && <ProjectActivity project={id} />}
+    {discussion && <FormDialog title={discussion.title} close={() => setDiscussion(null)}>
+      <TaskDiscussion task={discussion} user={userId} manager={manager} />
+      <button type="button" onClick={() => setDiscussion(null)}>Close</button>
+    </FormDialog>}
     {form && members.data && <TaskForm project={id} task={form.task} status={form.status} members={members.data}
-      close={() => setForm(null)} saved={() => changed(form.task ? 'Task updated.' : 'Task created.')} />}
+      close={() => setForm(null)} saved={() => changed(form.task ? 'Task updated.' : 'Task created.')} >
+      {form.task && <TaskDiscussion task={form.task} user={userId} manager={manager} />}
+    </TaskForm>}
     {editing && <ProjectForm org={org.id} project={project} close={() => setEditing(false)} saved={updated => {
       client.setQueryData(['project', org.id, id], updated)
       void client.invalidateQueries({ queryKey: ['projects', org.id] })

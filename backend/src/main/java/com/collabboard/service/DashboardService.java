@@ -2,6 +2,7 @@ package com.collabboard.service;
 
 import com.collabboard.dto.response.*;
 import com.collabboard.repository.TaskRepository;
+import com.collabboard.repository.TaskHistoryRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -16,8 +17,11 @@ public class DashboardService {
     private final JdbcTemplate db;
     private final ApplicationEventPublisher events;
 
-    public DashboardService(OrgAccessService access, DashboardCache cache, TaskRepository tasks,
+    private final TaskHistoryRepository history;
+
+    public DashboardService(TaskHistoryRepository history, OrgAccessService access, DashboardCache cache, TaskRepository tasks,
                             JdbcTemplate db, ApplicationEventPublisher events) {
+        this.history = history;
         this.access = access;
         this.cache = cache;
         this.tasks = tasks;
@@ -36,7 +40,8 @@ public class DashboardService {
             snapshot = cache.refresh(org, revision);
         var mine = tasks.findByOrganization_IdAndAssignedTo_IdOrderByDueDateAscIdAsc(org, actor)
                 .stream().map(TaskView::from).toList();
-        return new DashboardView(snapshot.statistics(), mine);
+        var recent = history.findTop10ByOrganization_IdOrderByCreatedAtDescIdAsc(org).stream().map(ActivityView::from).toList();
+        return new DashboardView(snapshot.statistics(), mine, recent);
     }
 
     @Transactional(propagation=Propagation.MANDATORY)

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FormDialog } from './ProjectForm'
 import { priorities, statuses, columnNames, type TaskInput, type Task, type Priority, type Status } from '../types/project'
 import type { Member } from '../types/organization'
 import { conflictingTask, projectError, projects } from '../api/projects'
 
-export function TaskForm({ project, task, status, members, close, saved }: {
-  project: string; task?: Task; status: Status; members: Member[]; close: () => void; saved: () => void
+export function TaskForm({ project, task, status, members, close, saved, children }: {
+  project: string; task?: Task; status: Status; members: Member[]; close: () => void; saved: () => void; children?: ReactNode
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -66,5 +66,6 @@ export function TaskForm({ project, task, status, members, close, saved }: {
       {error && <p role="alert">{error}</p>}<div className="actions"><button disabled={busy}>Save task</button>
         <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button></div>
     </form>}
+    {!conflict && children}
   </FormDialog>
 }

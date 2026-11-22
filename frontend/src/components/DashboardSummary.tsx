@@ -1,3 +1,5 @@
+import { ActivityFeed } from './ActivityFeed'
+import type { Activity } from '../api/collaboration'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../api/auth'
@@ -6,6 +8,7 @@ import { organizationError } from '../api/organizations'
 
 interface Dashboard {
   statistics: { byStatus: Record<Status, number>; byPriority: Record<Priority, number>; overdue: number }
+  recentActivity: Activity[]
   myTasks: Task[]
 }
 
@@ -25,5 +28,6 @@ export function DashboardSummary({ org, user }: { org: string; user: string }) {
     <h3>Assigned to me ({myTasks.length})</h3>
     {myTasks.length ? <ul>{myTasks.map(t => <li key={t.id}><Link to={'/orgs/' + org + '/projects/' + t.projectId}>{t.title}</Link></li>)}</ul>
       : <p>No tasks assigned to you.</p>}
+    <section aria-label="Recent activity"><h3>Recent activity</h3><ActivityFeed entries={result.data.recentActivity} /></section>
   </section>
 }

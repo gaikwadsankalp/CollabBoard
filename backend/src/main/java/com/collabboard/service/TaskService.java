@@ -25,7 +25,10 @@ public class TaskService {
 
     private final DashboardService dashboard;
 
-    public TaskService(DashboardService dashboard, TaskRepository tasks, ProjectRepository projects, OrganizationMemberRepository members, OrgAccessService access) {
+    private final AuditService audit;
+
+    public TaskService(AuditService audit, DashboardService dashboard, TaskRepository tasks, ProjectRepository projects, OrganizationMemberRepository members, OrgAccessService access) {
+        this.audit = audit;
         this.dashboard = dashboard;
         this.tasks = tasks;
         this.projects = projects;
@@ -67,7 +70,9 @@ public class TaskService {
         task.setPriority(input.priority() == null ? Priority.MEDIUM : input.priority());
         task.setAssignedTo(assignee(org, input.assigneeId()));
         append(task, input.status() == null ? TaskStatus.TODO : input.status());
-        return save(task);
+        var result = save(task);
+        audit.record(actor, task, HistoryAction.TASK_CREATED, null, task.getTitle());
+        return result;
     }
 
     private TaskView save(Task task) {
@@ -108,6 +113,7 @@ public class TaskService {
         patch.validate(Set.of("title", "description", "status", "priority", "dueDate", "assigneeId", "version"));
         if (patch.body().size() < 2) throw invalid("Supply a task field to update.");
         checkVersion(task, patch);
+        var before = TaskView.from(task);
         try {
             if (patch.has("status")) {
                 var status = TaskStatus.valueOf(patch.text("status", false));
@@ -134,7 +140,9 @@ public class TaskService {
             throw invalid("Invalid task field value.");
         }
         task.markEdited();
-        return save(task);
+        var result = save(task);
+        audit.updated(actor, task, before, result);
+        return result;
     }
 
     private void checkVersion(Task task, PatchFields input) {
@@ -152,15 +160,19 @@ public class TaskService {
         if (!position.isNumber() || !Double.isFinite(position.doubleValue()) || !input.has("status"))
             throw invalid("Supply a status and a finite position.");
         checkVersion(task, input);
+        var before = TaskView.from(task);
         try { task.setStatus(TaskStatus.valueOf(input.text("status", false))); }
         catch (IllegalArgumentException ex) { throw invalid("Invalid task status."); }
         task.setPosition(position.doubleValue());
         task.markEdited();
-        return save(task);
+        var result = save(task);
+        audit.moved(actor, task, before);
+        return result;
     }
 
     public void delete(UUID actor, UUID id) {
         var task = writable(actor, id, Permissions.Action.DELETE_TASK);
+        audit.record(actor, task, HistoryAction.TASK_DELETED, task.getTitle(), null);
         tasks.delete(task);
         dashboard.changed(task.getOrganization().getId());
     }

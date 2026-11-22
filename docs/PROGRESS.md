@@ -214,3 +214,24 @@ Verification commands were `./mvnw.cmd -B -ntp clean verify` from backend/, `npm
 The final clean Maven build passed 7 unit and 57 integration tests with zero failures, errors or skips. Flyway applied and validated all three migrations. With the real Redis process stopped, login succeeded and an authenticated member created a task and loaded the updated dashboard. The fallback returned 429 after ten attempts. After restart the dashboard replaced a replayed stale entry, the exhausted budget remained enforced, and a fresh IP wrote a Redis counter.
 
 Phase 7 is complete and awaits review before Phase 8.
+
+## Phase 8 — 23 November 2026
+
+Work started from clean master at 703b6c3. PowerShell reported Java 21.0.12.1, Maven 3.10.1, Node 24.14.0, npm 11.9.0, Docker 29.8.1, Compose 5.5.1 and Git 2.54.0.windows.1.
+
+Members can read and post task comments, read task history and browse paginated project activity. OWNERs and ADMINs moderate comments throughout their organization. MEMBERs can delete their own comments. The task editor and discussion dialog show the thread and timeline. The dashboard reads its ten latest organization events directly from PostgreSQL.
+
+The application writes each audit row in the transaction that changes the task or creates the comment. Events include the authenticated actor, tenant, project, task ID and title snapshot. Comments cascade on task deletion. Task history survives until its project is deleted. The existing V1 schema supplies the required relationships, checks and indexes. Historical events from before auditing was enabled were not backfilled.
+
+| Verification | Observed result |
+| --- | --- |
+| Backend clean Maven verify | 16 unit tests and 64 integration tests passed with zero failures, errors or skips. PostgreSQL 16 and Redis 7 ran in Testcontainers. Flyway validated all three existing migrations. |
+| Audit and transactions | Tests covered all nine history actions, a multi-field edit, membership-triggered unassignment and a rejected stale edit. A forced PostgreSQL history insert failure rolled back the task title, version and dashboard revision. Rolling back a comment transaction discarded both the comment and its history row. |
+| Authorization and persistence | All three roles exercised comment creation and deletion. Tests checked other authors, foreign organizations, unknown resources, invalid or oversized bodies, stable activity pagination and history after task deletion. |
+| Frontend | All 17 Vitest tests passed. Tests cover moderation controls and preserving a rejected draft. TypeScript and the Vite production build passed. |
+| Browser | Both Playwright workflows passed in Edge against isolated Compose. The project workflow posted, reloaded and deleted a comment, read the task, project and dashboard feeds, then deleted the task and verified its history. The invitation and cross-tenant checks also passed. |
+| Compose | The development stack rebuilt and started all four services. Direct and frontend-proxied health returned UP. |
+
+The first browser run hit the existing per-IP refresh limit after adding a reload for comments. One reload now verifies both card order and comment persistence. The full suite passed with the production rate limit and all persistence and authorization assertions intact.
+
+PowerShell verification used `./mvnw.cmd -B -ntp clean verify` from backend/, `npm --prefix frontend test`, `npm --prefix frontend run build`, `docker compose up --build -d --wait` and `npm --prefix frontend run e2e` against the disposable stack at port 13008. Phase 8 is complete and ready for review before Phase 9.

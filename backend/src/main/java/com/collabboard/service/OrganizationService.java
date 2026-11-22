@@ -22,8 +22,11 @@ public class OrganizationService {
 
     private final DashboardService dashboard;
 
-    public OrganizationService(DashboardService dashboard, OrgAccessService access, OrganizationMemberRepository members,
+    private final AuditService audit;
+
+    public OrganizationService(AuditService audit, DashboardService dashboard, OrgAccessService access, OrganizationMemberRepository members,
                                OrganizationRepository orgs, UserRepository users) {
+        this.audit = audit;
         this.dashboard = dashboard;
         this.access = access; this.members = members; this.orgs = orgs; this.users = users;
     }
@@ -88,6 +91,7 @@ public class OrganizationService {
         var target = members.findByOrganization_IdAndId(org, member).orElseThrow(OrgAccessService::missing);
         if (caller.getId().equals(member) && target.getRole() == Role.OWNER) throw ownerConflict();
         access.requireRole(caller, REMOVE, target.getRole(), caller.getId().equals(member));
+        audit.memberRemoved(org, actor, target.getUser().getId());
         members.delete(target);
         dashboard.changed(org);
         LOG.info("membership_removed org={} member={}", org, member);

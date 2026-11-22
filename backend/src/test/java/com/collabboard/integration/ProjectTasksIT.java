@@ -59,6 +59,119 @@ class ProjectTasksIT extends DatabaseIntegrationTest {
     }
 
     @ParameterizedTest @EnumSource(Role.class)
+    void commentsRespectRolesAndStoredTenant(Role role) throws Exception {
+        Team t = team();
+        UUID actor = role == Role.OWNER ? t.owner : join(t,role);
+        UUID author = join(t, Role.MEMBER), outsider = team().owner;
+        String project = project(t,"Discussion"), task = task(t.owner,project,Map.of("title","Draft"));
+        String path = task + "/comments";
+        var posted = send(author,post(path),Map.of("content","A suggestion"));
+        var comment = body(posted,201);
+        String item = "/api/comments/" + comment.path("id").asText();
+        posted.andExpect(header().string("Location",item));
+        assertThat(comment.path("authorId").asText()).isEqualTo(author.toString());
+        send(actor,get(path),null).andExpect(jsonPath("$[0].content").value("A suggestion"));
+        send(actor,get(task+"/history"),null).andExpect(status().isOk());
+        send(actor,get(project+"/activity"),null).andExpect(status().isOk());
+        for (var req : List.of(get(path),get(task+"/history"),get(project+"/activity"),delete(item)))
+            send(outsider,req,null).andExpect(status().isNotFound());
+        send(outsider,post(path),Map.of("content","Foreign")).andExpect(status().isNotFound());
+        send(actor,delete(item),null).andExpect(status().is(role == Role.MEMBER ? 403 : 204));
+        if (role == Role.MEMBER) send(author,delete(item),null).andExpect(status().isNoContent());
+        var own = body(send(actor,post(path),Map.of("content","Own")),201);
+        send(actor,delete("/api/comments/"+own.get("id").asText()),null).andExpect(status().isNoContent());
+        send(actor,get(path),null).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test void invalidCommentsAndMissingResources() throws Exception {
+        Team t=team();
+        String project=project(t,"Scope"), task=task(t.owner,project,Map.of("title","Check"));
+        for (var data : List.of(Map.of(),Map.of("content"," "),Map.of("content","x".repeat(5001)),
+                Map.of("content",123),Map.of("content","Mixed","taskId",UUID.randomUUID())))
+            send(t.owner,post(task+"/comments"),data).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+        send(t.owner,get(task+"/comments"),null).andExpect(jsonPath("$").isEmpty());
+        var missing = UUID.randomUUID();
+        for (var request : List.of(get("/api/tasks/"+missing+"/comments"),get("/api/tasks/"+missing+"/history"),
+                get("/api/projects/"+missing+"/activity"),delete("/api/comments/"+missing)))
+            send(t.owner,request,null).andExpect(status().isNotFound());
+        send(t.owner,get(project+"/activity?size=101"),null).andExpect(status().isBadRequest());
+        send(t.owner,get(project+"/activity?sort=actor,asc"),null).andExpect(status().isBadRequest());
+        mvc.perform(get(task+"/comments")).andExpect(status().isUnauthorized());
+    }
+
+    @Test void auditCoversEachActionAndSurvivesTaskDeletion() throws Exception {
+        Team t=team();
+        UUID assignee=join(t,Role.MEMBER);
+        String p=project(t,"Audit"), task=task(t.owner,p,Map.of("title","Before"));
+        send(t.owner,patch(task),Map.of("version",0,"title","After","priority","HIGH","status","IN_REVIEW",
+                "dueDate","2027-01-01","assigneeId",assignee)).andExpect(status().isOk());
+        send(t.owner,post(task+"/move"),Map.of("status","DONE","position",4,"version",1)).andExpect(status().isOk());
+        send(t.owner,patch(task),Map.of("version",0,"title","Stale")).andExpect(status().isConflict());
+        var comment=body(send(assignee,post(task+"/comments"),Map.of("content","Reviewed")),201);
+        var timeline=body(send(t.owner,get(task+"/history"),null),200);
+        var events=new HashMap<String,JsonNode>();
+        timeline.forEach(h -> events.put(h.get("action").asText(),h));
+        assertThat(timeline).hasSize(8);
+        assertThat(events.keySet()).containsExactlyInAnyOrder("TASK_CREATED","TASK_UPDATED","PRIORITY_CHANGED",
+                "STATUS_CHANGED","ASSIGNEE_CHANGED","DUE_DATE_CHANGED","TASK_MOVED","COMMENT_ADDED");
+        assertThat(events.get("PRIORITY_CHANGED").path("oldValue").asText()).isEqualTo("MEDIUM");
+        assertThat(events.get("PRIORITY_CHANGED").path("newValue").asText()).isEqualTo("HIGH");
+        assertThat(events.get("STATUS_CHANGED").path("oldValue").asText()).isEqualTo("TODO");
+        assertThat(events.get("DUE_DATE_CHANGED").path("newValue").asText()).isEqualTo("2027-01-01");
+        assertThat(events.get("ASSIGNEE_CHANGED").path("newValue").asText()).isEqualTo(assignee.toString());
+        assertThat(events.get("TASK_MOVED").path("newValue").asText()).contains("DONE","4.0");
+        assertThat(events.get("TASK_UPDATED").path("oldValue").asText()).contains("Before");
+        assertThat(events.get("COMMENT_ADDED").path("actorId").asText()).isEqualTo(assignee.toString());
+        assertThat(events.get("COMMENT_ADDED").path("newValue")).isEqualTo(comment.path("id"));
+        // Removing a member clears an assignment through the FK and records who removed it.
+        UUID member=db.queryForObject("select id from organization_members where organization_id=? and user_id=?",UUID.class,t.id,assignee);
+        send(t.owner,delete("/api/organizations/"+t.id+"/members/"+member),null).andExpect(status().isNoContent());
+        send(t.owner,get(task+"/history"),null).andExpect(jsonPath("$[0].action").value("ASSIGNEE_CHANGED"))
+                .andExpect(jsonPath("$[0].oldValue").value(assignee.toString())).andExpect(jsonPath("$[0].newValue").isEmpty());
+        send(t.owner,delete(task),null).andExpect(status().isNoContent());
+        send(t.owner,get(task+"/history"),null).andExpect(status().isNotFound());
+        send(t.owner,get(p+"/activity?size=1"),null).andExpect(jsonPath("$.totalElements").value(10))
+                .andExpect(jsonPath("$.content[0].action").value("TASK_DELETED")).andExpect(jsonPath("$.content[0].taskTitle").value("After"));
+        send(t.owner,get(p+"/activity?size=1&page=1"),null).andExpect(jsonPath("$.content[0].action").value("ASSIGNEE_CHANGED"));
+        send(t.owner,get("/api/organizations/"+t.id+"/dashboard"),null).andExpect(jsonPath("$.recentActivity[0].action").value("TASK_DELETED"));
+    }
+
+    @Autowired com.collabboard.service.CollaborationService collaboration;
+    @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
+    @Test void rejectedAuditInsertRollsBackTaskAndRevision() throws Exception {
+        Team t = team();
+        String project = project(t,"Audit failure");
+        String path = task(t.owner,project,Map.of("title","Original"));
+        UUID task = UUID.fromString(path.substring("/api/tasks/".length()));
+        Long revision = db.queryForObject("select revision from dashboard_revisions where organization_id=?",Long.class,t.id);
+        // This constraint is confined to this disposable PostgreSQL instance and this fixture's task.
+        db.execute("alter table task_history add constraint it_reject_task_audit check (task_id <> '" + task + "') not valid");
+        try {
+            send(t.owner,patch(path),Map.of("version",0,"title","Uncommitted"))
+                    .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+        } finally {
+            db.execute("alter table task_history drop constraint it_reject_task_audit");
+        }
+        send(t.owner,get(path),null).andExpect(jsonPath("$.version").value(0)).andExpect(jsonPath("$.title").value("Original"));
+        assertThat(db.queryForObject("select count(*) from task_history where task_id=?",Integer.class,task)).isOne();
+        assertThat(db.queryForObject("select revision from dashboard_revisions where organization_id=?",Long.class,t.id)).isEqualTo(revision);
+    }
+
+    @Test void rollbackDiscardsCommentAndAuditTogether() throws Exception {
+        Team t=team();
+        String p=project(t,"Atomic"), path=task(t.owner,p,Map.of("title","Task"));
+        UUID task=UUID.fromString(path.substring("/api/tasks/".length()));
+        transactions.executeWithoutResult(tx -> {
+            collaboration.add(t.owner,task,"Transient");
+            assertThat(collaboration.comments(t.owner,task)).hasSize(1);
+            assertThat(collaboration.history(t.owner,task)).hasSize(2);
+            tx.setRollbackOnly();
+        });
+        assertThat(collaboration.comments(t.owner,task)).isEmpty();
+        assertThat(collaboration.history(t.owner,task)).hasSize(1);
+    }
+
+    @ParameterizedTest @EnumSource(Role.class)
     void projectPermissionsAndCrud(Role role) throws Exception {
         var team=team(); var actor=role==Role.OWNER ? team.owner : join(team,role);
         String path=project(team,"First");
@@ -144,8 +257,7 @@ class ProjectTasksIT extends DatabaseIntegrationTest {
         UUID tid=UUID.fromString(task.substring("/api/tasks/".length()));
         UUID pid=UUID.fromString(p.substring("/api/projects/".length()));
         db.update("insert into comments(task_id,author_id,content) values (?,?,'Comment')",tid,t.owner);
-        db.update("insert into task_history(organization_id,project_id,task_id,task_title,actor_id,action) values (?,?,?,'Child',?,'TASK_CREATED')",
-                t.id,pid,tid,t.owner);
+        // Task creation supplies the persisted history row.
         send(t.owner,patch(p),Map.of("name","Updated")).andExpect(status().isOk());
         send(t.owner,get(task),null).andExpect(jsonPath("$.projectId").value(pid.toString()));
         assertThat(db.queryForObject("select count(*) from task_history where project_id=?",Integer.class,pid)).isOne();

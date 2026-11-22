@@ -84,4 +84,14 @@ V3 adds one revision row per changed organization. Task and project writes incre
 
 Authentication and invitation-accept routes share fixed-window counters under `rate:{scope}:{SHA-256(subject)}`. IP and email have separate scopes for each operation. A Lua script increments the counter and sets its 60-second expiry atomically. Each process keeps at most 20,000 local counters for fallback. A Redis failure switches that subject to the locally observed budget, and a full fallback map denies new subjects during an outage. On reconnect the script carries the local budget forward while preserving the Redis expiry. Outage budgets are per process. Redis contains neither refresh tokens nor membership or role decisions.
 
-The integration suite measures cache hits and misses, inspects JSON and TTLs, and exercises real PostgreSQL and Redis processes. Phase 8 owns the dashboard activity feed.
+The integration suite measures cache hits and misses, inspects JSON and TTLs, and exercises real PostgreSQL and Redis processes.
+
+## Comments and audit history
+
+The collaboration service resolves each task, comment or project through PostgreSQL membership before reading its scoped rows. Comment writes recheck membership under the organization lock. Comment deletion uses the stored author for the MEMBER permission check. Requests supply only comment content. The server supplies the actor, organization, project, task and timestamps.
+
+The task or comment service writes history in the domain transaction. The audit service requires an existing transaction. Creation, deletion and comment addition each write an event. A PATCH records a separate row for each changed status, priority, assignee and due date. Title and description edits store before/after JSON under TASK_UPDATED. An accepted no-op PATCH also records TASK_UPDATED. A board move records both status and position before and after. Removing a membership records each affected unassignment under the acting user before the foreign key clears the assignee. A stale edit, validation failure or transaction rollback produces no committed event.
+
+Each entry keeps the task UUID and title snapshot. The actor foreign key resolves the actor's current display name. COMMENT_ADDED stores the comment UUID so deleting a comment removes its text while preserving attribution. V1 defines nine audit actions and the project-level cascade. Existing task history becomes visible through the feeds, and the application records new actions from this phase forward. No historical events are inferred for earlier unaudited changes.
+
+Task and project timelines use creation time and a UUID tie-breaker. Task history is available while the task exists. After deletion its history is accessible through the authorized project feed and, while recent, the organization dashboard. The dashboard queries the latest ten entries from PostgreSQL in the same read transaction as the membership check. Comments and activity stay outside the Redis statistics cache.

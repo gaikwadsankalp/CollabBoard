@@ -49,3 +49,7 @@ button:disabled { opacity: .65; cursor: wait; }
 .workspace textarea { border: 1px solid #a8b6ad; border-radius: .5rem; min-height: 5rem; padding: .7rem; }
 .dashboard-counts { display: flex; flex-wrap: wrap; gap: 1.5rem; margin: .75rem 0; }
 .dashboard-counts dd { font-size: 1.4rem; font-weight: 650; }
+.activity-feed li { margin-block: .75rem; overflow-wrap: anywhere; }
+.activity-feed time { display: block; font-size: .85rem; }
+.comment-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog { max-height: 90vh; overflow-y: auto; }

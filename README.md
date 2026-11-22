@@ -118,9 +118,22 @@ The editor shows your draft alongside the server values. **Use theirs** fetches 
 
 Drag a card by its **Move** handle, or focus the handle, press Space, use the arrow keys and press Space to drop. Escape cancels. The board previews a drop immediately and reloads after the request. A stale drop restores the server order and explains the conflict. The browser suite exercises these moves on a disposable Compose stack.
 
+## Comments and activity
+
+Open **Discussion** on any task card to read the thread, post a comment and view task history. The same thread and history appear in the task editor. All organization members may comment. OWNER and ADMIN can delete any comment in their organization. MEMBER can delete their own comments. Comments must contain nonblank text of at most 5,000 characters.
+
+| Endpoint | Behavior |
+| --- | --- |
+| GET or POST /api/tasks/{taskId}/comments | Read comments oldest first, or create one with a JSON content string. Creation returns 201 and a Location header. |
+| DELETE /api/comments/{commentId} | Delete a permitted comment and return 204. |
+| GET /api/tasks/{taskId}/history | Read the existing task's timeline, newest first. |
+| GET /api/projects/{projectId}/activity | Read the project timeline, including deleted tasks. Accepts page, size and sort by createdAt. Defaults to 20 entries, newest first. |
+
+**Show project activity** opens the paginated project timeline. The organization dashboard shows its ten latest events. Each event identifies the actor and preserves the task title at the time of the change. Task deletion removes its comments and retains its history in the project feed. Deleting the project removes that project's history.
+
 ## Organization dashboard
 
-The organization overview calls `GET /api/organizations/{orgId}/dashboard`. It shows task counts by status and priority, overdue work, and your assignments. Overdue means due before the database's current date and still open. The shared statistics expire in 30 seconds and a committed project or task change evicts them immediately. Personal tasks and membership checks come from PostgreSQL on each request.
+The organization overview calls `GET /api/organizations/{orgId}/dashboard`. It shows task counts by status and priority, overdue work, your assignments and recent activity. Overdue means due before the database's current date and still open. The shared statistics expire in 30 seconds and a committed project or task change evicts them immediately. Personal tasks and membership checks come from PostgreSQL on each request.
 
 When Redis is unavailable, a member can still load the dashboard and change tasks. PostgreSQL tracks a revision per organization so a failed eviction or delayed cache fill cannot restore an outdated result after Redis recovers. The combined health endpoint reflects the Redis outage.
 
