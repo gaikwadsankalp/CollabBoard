@@ -235,3 +235,20 @@ The application writes each audit row in the transaction that changes the task o
 The first browser run hit the existing per-IP refresh limit after adding a reload for comments. One reload now verifies both card order and comment persistence. The full suite passed with the production rate limit and all persistence and authorization assertions intact.
 
 PowerShell verification used `./mvnw.cmd -B -ntp clean verify` from backend/, `npm --prefix frontend test`, `npm --prefix frontend run build`, `docker compose up --build -d --wait` and `npm --prefix frontend run e2e` against the disposable stack at port 13008. Phase 8 is complete and ready for review before Phase 9.
+
+## Phase 9 — 23 November 2026
+
+Started from clean local master at `5b3bbed`. Implemented authenticated STOMP over SockJS, PostgreSQL-backed project authorization and server-owned project events. The browser shows connection and subscription status, highlights teammates' changes and refreshes board, task, activity and discussion data when a subscription resumes. The single-instance broker does not replay disconnected traffic.
+
+| Verification | Observed result |
+| --- | --- |
+| Real STOMP clients | Missing, invalid and expired tokens were rejected. Idle sessions closed on expiry. Foreign project subscriptions, unapproved destinations and client SEND frames closed the transport. Members could subscribe to their project and their own notification queue. |
+| Transactions and fan-out | Two real clients received matching task-created, updated, moved, comment-added and deleted events. A transaction marked for rollback emitted no event. The deletion event carried a newer version and a null task. |
+| Access changes | A role change closed the active project connection. The demoted user could reconnect as a member with reduced REST permissions. Removal closed that connection and prevented resubscription. |
+| Frontend | All 19 Vitest tests passed. TypeScript and the production build passed. Vite reported a non-fatal bundle-size warning for the 500.66 kB minified JS chunk. |
+| Interactive two-window check | Used separate owner and invited-member sessions in Edge. With both boards synced, the owner moved “Write brief” using the keyboard. Without a reload, the member's In progress count changed from zero to one, the notification count increased from one to two, and the message named the actor, task and destination. |
+| Local runtime | Rebuilt the four-service development stack. Direct backend health and frontend-proxied health both returned UP. |
+
+During verification, a rejected STOMP frame initially left the transport open. Explicit closure on denial fixed that failure. The stale-drag regression now picks up the original version before the competing edit. It still checks the conflict, rollback and successful retry.
+
+Final verification used `./mvnw.cmd -B -ntp clean verify` with real PostgreSQL and Redis in Testcontainers. All 16 unit and 68 integration tests passed with zero skips, including delivery of the committed unassignment to a remaining member. Both Edge Playwright workflows passed against the rebuilt disposable Compose stack, including a second user receiving a drag-and-drop move and a foreign user being denied project access. The disposable stack was removed. Phase 9 is ready for review.

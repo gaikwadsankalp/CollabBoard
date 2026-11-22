@@ -28,7 +28,7 @@ export function refresh(): Promise<Session> {
     if (started === generation) publish(data)
     return data
   }).catch((error: unknown) => {
-    if (started === generation) publish(null)
+    if (started === generation && axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) publish(null)
     throw error
   }).finally(() => { pending = null })
   return pending

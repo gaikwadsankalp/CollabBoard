@@ -39,9 +39,15 @@ public class JwtService {
     }
 
     public UUID authenticate(String token) {
+        return verify(token).userId();
+    }
+
+    public record Access(UUID userId, Instant expiresAt) {}
+
+    public Access verify(String token) {
         Claims claims = parser.parseSignedClaims(token).getPayload();
         if (claims.getExpiration() == null || claims.getIssuedAt() == null || claims.getSubject() == null)
             throw new IllegalArgumentException("Missing access claims");
-        return UUID.fromString(claims.getSubject());
+        return new Access(UUID.fromString(claims.getSubject()), claims.getExpiration().toInstant());
     }
 }

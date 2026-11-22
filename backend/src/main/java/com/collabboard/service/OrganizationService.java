@@ -4,6 +4,9 @@ import com.collabboard.dto.response.*;
 import com.collabboard.entity.*;
 import com.collabboard.exception.AuthProblem;
 import com.collabboard.repository.*;
+import com.collabboard.websocket.LiveSessions.AccessChanged;
+import com.collabboard.websocket.TaskEvents;
+import org.springframework.context.ApplicationEventPublisher;
 import org.slf4j.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,8 +27,15 @@ public class OrganizationService {
 
     private final AuditService audit;
 
-    public OrganizationService(AuditService audit, DashboardService dashboard, OrgAccessService access, OrganizationMemberRepository members,
+    private final ApplicationEventPublisher events;
+    private final TaskEvents taskEvents;
+    private final TaskRepository tasks;
+
+    public OrganizationService(ApplicationEventPublisher events, TaskEvents taskEvents, TaskRepository tasks, AuditService audit, DashboardService dashboard, OrgAccessService access, OrganizationMemberRepository members,
                                OrganizationRepository orgs, UserRepository users) {
+        this.events = events;
+        this.taskEvents = taskEvents;
+        this.tasks = tasks;
         this.audit = audit;
         this.dashboard = dashboard;
         this.access = access; this.members = members; this.orgs = orgs; this.users = users;
@@ -64,6 +74,7 @@ public class OrganizationService {
         access.requireRole(caller, DELETE_ORG, null, false);
         dashboard.changed(org);
         orgs.delete(caller.getOrganization());
+        accessChanged(org, null);
     }
 
     @Transactional(readOnly=true)
@@ -79,9 +90,11 @@ public class OrganizationService {
         if (target.getRole() == Role.OWNER) throw ownerConflict();
         if (role == Role.OWNER) {
             caller.setRole(Role.ADMIN);
+            accessChanged(org, actor);
             members.flush();
         }
         target.setRole(role);
+        accessChanged(org, target.getUser().getId());
         LOG.info("membership_role_changed org={} member={} role={}", org, member, role);
         return MemberView.from(target);
     }
@@ -92,9 +105,17 @@ public class OrganizationService {
         if (caller.getId().equals(member) && target.getRole() == Role.OWNER) throw ownerConflict();
         access.requireRole(caller, REMOVE, target.getRole(), caller.getId().equals(member));
         audit.memberRemoved(org, actor, target.getUser().getId());
+        var unassigned = tasks.findByOrganization_IdAndAssignedTo_IdOrderByDueDateAscIdAsc(org, target.getUser().getId());
         members.delete(target);
+        members.flush(); // The FK and version trigger have now applied the unassignments.
+        for (var task : unassigned) taskEvents.unassigned(actor, task);
+        accessChanged(org, target.getUser().getId());
         dashboard.changed(org);
         LOG.info("membership_removed org={} member={}", org, member);
+    }
+
+    private void accessChanged(UUID org, UUID actor) {
+        events.publishEvent(new AccessChanged(org, actor));
     }
 
     private AuthProblem ownerConflict() {

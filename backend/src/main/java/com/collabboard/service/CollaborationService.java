@@ -1,5 +1,7 @@
 package com.collabboard.service;
 
+import com.collabboard.websocket.TaskEvents;
+import static com.collabboard.websocket.TaskEvents.Type.*;
 import com.collabboard.dto.request.PageOptions;
 import com.collabboard.dto.response.*;
 import com.collabboard.entity.*;
@@ -18,8 +20,11 @@ public class CollaborationService {
     private final TaskHistoryRepository history;
     private final AuditService audit;
 
-    public CollaborationService(OrgAccessService access, TaskRepository tasks, CommentRepository comments,
+    private final TaskEvents events;
+
+    public CollaborationService(TaskEvents events, OrgAccessService access, TaskRepository tasks, CommentRepository comments,
                                 TaskHistoryRepository history, AuditService audit) {
+        this.events = events;
         this.access = access;
         this.tasks = tasks;
         this.comments = comments;
@@ -45,6 +50,7 @@ public class CollaborationService {
         comment.setContent(content);
         comments.saveAndFlush(comment);
         audit.record(actor, task, HistoryAction.COMMENT_ADDED, null, comment.getId().toString());
+        events.record(actor, COMMENT_ADDED, TaskView.from(task));
         return CommentView.from(comment);
     }
 

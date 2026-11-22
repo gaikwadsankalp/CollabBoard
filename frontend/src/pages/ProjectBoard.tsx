@@ -1,4 +1,5 @@
 import { FormDialog } from '../components/ProjectForm'
+import { useProjectEvents } from '../components/LiveConnection'
 import { TaskDiscussion } from '../components/TaskDiscussion'
 import { ProjectActivity } from '../components/ActivityFeed'
 import { TaskBoard } from '../components/TaskBoard'
@@ -24,6 +25,8 @@ export function ProjectBoard({ org, id, userId }: { org: Organization; id: strin
 const initialFilters: Filters = { q: '', status: '', assigneeId: '', priority: '', sort: 'createdAt,desc' }
 
 function Board({ org, project, userId }: { org: Organization; project: Project; userId: string }) {
+  const live = useProjectEvents(org.id, project.id, userId)
+  const [notifications, setNotifications] = useState(false)
   const client = useQueryClient()
   const location = useLocation()
   const navigate = useNavigate()
@@ -71,7 +74,7 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
   }
   function card(t: Task) {
     const assignee = members.data?.find(m => m.userId === t.assigneeId)
-    return <><strong>{t.title}</strong>
+    return <><strong className={live.highlight === t.id ? 'live-highlight' : undefined}>{t.title}</strong>
       {t.description && <p>{t.description}</p>}
       <p>{t.priority} · {t.assigneeId ? assignee?.name ?? 'Assigned' : 'Unassigned'}{t.dueDate && ' · ' + t.dueDate}</p>
       {list && <p>{columnNames[t.status]}</p>}
@@ -83,6 +86,12 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
   function filter(key: keyof Filters, value: string) { setPage(0); setFilters(old => ({ ...old, [key]: value })) }
   return <section className="project-detail">
     <Link to={'/orgs/' + org.id + '/projects'}>All projects</Link><h1>{project.name}</h1>
+    <div className="actions"><span>{live.ready ? 'Board synced' : 'Connecting to board'}</span>
+      <button className="secondary" aria-expanded={notifications} onClick={() => { setNotifications(!notifications); live.markRead() }}>
+        Notifications ({live.unseen})</button></div>
+    {notifications && <section aria-label="Live notifications">{live.notices.length ?
+      <ol>{live.notices.map((text,index) => <li key={index}>{text}</li>)}</ol> : <p>No updates from teammates yet.</p>}</section>}
+    <span className="sr-only" aria-live="polite">{live.notices[0]}</span>
     {project.description && <p>{project.description}</p>}
     {manager && <div className="actions"><button className="secondary" onClick={() => setEditing(true)}>Edit project</button>
       <button className="secondary" disabled={busy} onClick={() => remove()}>Delete project</button></div>}

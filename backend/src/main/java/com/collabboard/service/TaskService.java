@@ -1,5 +1,7 @@
 package com.collabboard.service;
 
+import com.collabboard.websocket.TaskEvents;
+import static com.collabboard.websocket.TaskEvents.Type.*;
 import com.collabboard.dto.request.*;
 import com.collabboard.dto.response.*;
 import com.collabboard.entity.*;
@@ -27,7 +29,10 @@ public class TaskService {
 
     private final AuditService audit;
 
-    public TaskService(AuditService audit, DashboardService dashboard, TaskRepository tasks, ProjectRepository projects, OrganizationMemberRepository members, OrgAccessService access) {
+    private final TaskEvents events;
+
+    public TaskService(TaskEvents events, AuditService audit, DashboardService dashboard, TaskRepository tasks, ProjectRepository projects, OrganizationMemberRepository members, OrgAccessService access) {
+        this.events = events;
         this.audit = audit;
         this.dashboard = dashboard;
         this.tasks = tasks;
@@ -72,6 +77,7 @@ public class TaskService {
         append(task, input.status() == null ? TaskStatus.TODO : input.status());
         var result = save(task);
         audit.record(actor, task, HistoryAction.TASK_CREATED, null, task.getTitle());
+        events.record(actor, TASK_CREATED, result);
         return result;
     }
 
@@ -142,6 +148,7 @@ public class TaskService {
         task.markEdited();
         var result = save(task);
         audit.updated(actor, task, before, result);
+        events.record(actor, TASK_UPDATED, result);
         return result;
     }
 
@@ -167,12 +174,14 @@ public class TaskService {
         task.markEdited();
         var result = save(task);
         audit.moved(actor, task, before);
+        events.record(actor, TASK_MOVED, result);
         return result;
     }
 
     public void delete(UUID actor, UUID id) {
         var task = writable(actor, id, Permissions.Action.DELETE_TASK);
         audit.record(actor, task, HistoryAction.TASK_DELETED, task.getTitle(), null);
+        events.record(actor, TASK_DELETED, TaskView.from(task));
         tasks.delete(task);
         dashboard.changed(task.getOrganization().getId());
     }

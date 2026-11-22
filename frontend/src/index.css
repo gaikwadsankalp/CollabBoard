@@ -53,3 +53,5 @@ button:disabled { opacity: .65; cursor: wait; }
 .activity-feed time { display: block; font-size: .85rem; }
 .comment-content { white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog { max-height: 90vh; overflow-y: auto; }
+.live-status { padding: .35rem 1rem; font-size: .85rem; }
+.live-highlight { background: #f6e5a2; border-radius: .2rem; }

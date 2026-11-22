@@ -155,3 +155,9 @@ npm --prefix frontend run build
 ```
 
 Run Maven verify with Docker Desktop available. Maven Failsafe starts disposable PostgreSQL 16 and Redis 7 containers, runs the real Flyway migration and validates the JPA mappings. Tests exercise ownership at commit, required columns, relational constraints, scoped lookups and the public liveness response. The image build runs Maven package. Full integration verification runs on the host where Testcontainers can reach Docker. The full Compose check above exercises the database and Redis health contributors. The frontend build type-checks the source and creates the production assets. See [progress](docs/PROGRESS.md) for measured results and [architecture](docs/architecture.md) for the planned application design.
+
+## Live project boards
+
+Open the same project as two organization members. Once both boards display **Board synced**, moving a task in either window updates the other board. The receiving board highlights the task and adds a notification with the teammate's name. Opening **Notifications** displays recent changes.
+
+The browser connects to SockJS at `/ws` and authenticates its STOMP session with the in-memory access token. PostgreSQL membership checks protect project subscriptions and delivery. Task and comment events are sent after their database transaction commits. If the connection drops, the board reconnects and fetches current data. The in-memory broker supports a single backend instance.

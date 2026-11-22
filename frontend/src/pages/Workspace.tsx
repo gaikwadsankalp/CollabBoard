@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { organizationError, organizations } from '../api/organizations'
+import { LiveConnection } from '../components/LiveConnection'
 import { DashboardSummary } from '../components/DashboardSummary'
 import { ProjectList } from './ProjectList'
 import { ProjectBoard } from './ProjectBoard'
@@ -57,5 +58,5 @@ function WorkspaceView({ userId, settings, children }: { userId: string; setting
 
 export function Workspace(props: { userId: string; settings: boolean; children: ReactNode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
-  return <QueryClientProvider client={client}><WorkspaceView {...props} /></QueryClientProvider>
+  return <QueryClientProvider client={client}><LiveConnection userId={props.userId}><WorkspaceView {...props} /></LiveConnection></QueryClientProvider>
 }
