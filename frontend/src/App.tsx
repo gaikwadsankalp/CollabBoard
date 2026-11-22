@@ -1,16 +1,16 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
-import { api, getSession, refresh, signOut, subscribe } from './api/auth'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import { api, getSession, refresh, subscribe } from './api/auth'
 import type { Account } from './types/auth'
-import { Workspace } from './pages/Workspace'
 import { AcceptInvitation } from './pages/AcceptInvitation'
 import { AuthPage } from './pages/AuthPage'
+
+const Workspace = lazy(async () => ({ default: (await import('./pages/Workspace')).Workspace }))
 
 function Home({ name }: { name: string }) {
   const [displayName, setDisplayName] = useState(name)
   const [health, setHealth] = useState('Checking')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     api.get<Account>('/me', { signal: controller.signal })
@@ -21,18 +21,12 @@ function Home({ name }: { name: string }) {
     }).catch(() => { if (!controller.signal.aborted) setHealth('Unavailable') })
     return () => controller.abort()
   }, [])
-  async function logout() {
-    setBusy(true)
-    try { await signOut() } catch { setError('Sign out failed. Please try again.') }
-    finally { setBusy(false) }
-  }
   return <section className="mt-8">
 
     <p>Signed in as <strong>{displayName}</strong></p>
     <section className="my-6 flex justify-between rounded-xl border border-stone-200 bg-white p-6">
       <h2>Service health</h2><span role="status">{health}</span>
     </section>
-    <button disabled={busy} onClick={logout}>Sign out</button>
     {error && <p role="alert">{error}</p>}
   </section>
 }
@@ -45,9 +39,9 @@ export function App() {
     void refresh().catch(() => undefined).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
   }, [])
-  if (loading) return <main className="p-10" role="status">Restoring session…</main>
+  if (loading) return <main className="p-10 loading" role="status">Restoring session…</main>
   const workspace = (settings: boolean) => session ?
-    <Workspace key={session.user.id} userId={session.user.id} settings={settings}><Home name={session.user.name} /></Workspace> :
+    <Suspense fallback={<main className="loading p-10" role="status">Loading workspace…</main>}><Workspace key={session.user.id} userId={session.user.id} settings={settings}><Home name={session.user.name} /></Workspace></Suspense> :
     <Navigate to="/login" replace />
   return <Routes>
     <Route path="/login" element={<AuthPage key="login" register={false} signedIn={!!session} />} />
@@ -58,6 +52,6 @@ export function App() {
     <Route path="/orgs/:orgId/projects" element={workspace(false)} />
     <Route path="/orgs/:orgId/projects/:projectId" element={workspace(false)} />
     <Route path="/orgs/:orgId/settings" element={workspace(true)} />
-    <Route path="*" element={<main className="p-10"><h1>Page not found</h1></main>} />
+    <Route path="*" element={<main className="public-card"><h1>Page not found</h1><Link to="/">Return to workspace</Link></main>} />
   </Routes>
 }

@@ -25,8 +25,8 @@ export function ProjectList({ org }: { org: Organization }) {
       <option value="createdAt,desc">Newest first</option><option value="name,asc">Name A–Z</option>
       <option value="name,desc">Name Z–A</option><option value="updatedAt,desc">Recently updated</option>
     </select></label>
-    {query.isPending ? <p role="status">Loading projects…</p> : query.isError ? <p role="alert">{projectError(query.error)}</p> : <>
-      {query.data.content.length === 0 ? <p>No projects on this page.</p> :
+    {query.isPending ? <p className="loading" role="status">Loading projects…</p> : query.isError ? <div role="alert">{projectError(query.error)} <button className="secondary" onClick={() => void query.refetch()} disabled={query.isFetching}>Try again</button></div> : <>
+      {query.data.content.length === 0 ? <div className="empty"><p>No projects on this page.</p><small>{page > 0 ? 'Use Previous to return to earlier projects.' : org.role === 'MEMBER' ? 'An owner or admin can create a project for your team.' : 'Choose Create project to start your first board.'}</small></div> :
         <ul className="project-grid">{query.data.content.map(project => <li key={project.id}>
           <Link to={'/orgs/' + org.id + '/projects/' + project.id}>{project.name}</Link>
           {project.description && <p>{project.description}</p>}</li>)}</ul>}

@@ -36,7 +36,7 @@ export function ProjectActivity({ project }: { project: string }) {
   const [page, setPage] = useState(0)
   const result = useQuery({ queryKey: ['activity', project, page], queryFn: () => collaboration.activity(project, page) })
   return <section aria-label="Project activity"><h2>Project activity</h2>
-    {result.isPending ? <p role="status">Loading activity…</p> : result.isError ? <p role="alert">{projectError(result.error)}</p> :
+    {result.isPending ? <p className="loading" role="status">Loading activity…</p> : result.isError ? <p role="alert">{projectError(result.error)}</p> :
       <><ActivityFeed entries={result.data.content} /><Pager page={page} pages={result.data.totalPages} change={setPage} /></>}
   </section>
 }

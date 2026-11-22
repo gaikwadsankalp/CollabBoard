@@ -161,3 +161,11 @@ Run Maven verify with Docker Desktop available. Maven Failsafe starts disposable
 Open the same project as two organization members. Once both boards display **Board synced**, moving a task in either window updates the other board. The receiving board highlights the task and adds a notification with the teammate's name. Opening **Notifications** displays recent changes.
 
 The browser connects to SockJS at `/ws` and authenticates its STOMP session with the in-memory access token. PostgreSQL membership checks protect project subscriptions and delivery. Task and comment events are sent after their database transaction commits. If the connection drops, the board reconnects and fetches current data. The in-memory broker supports a single backend instance.
+
+## Using the workspace
+
+The sidebar contains the organization switcher, Overview, Projects and Settings. On a phone, open **Menu** to reach the same controls. Escape closes the drawer and returns focus to Menu. **Account** in the top bar includes sign out. On a project board, the notification bell opens that board’s recent teammate updates.
+
+The board uses four columns on wide screens, two at intermediate widths and one on phones. Use the Move handle with a pointer, or focus it and press Space, an arrow key and Space to drop. The task editor also provides a Status selector. Cards label overdue dates in text. The Overview page shows status, priority, overdue and assignment counts, with recent activity underneath.
+
+Run `npm --prefix frontend run lint`, `npm --prefix frontend test` and `npm --prefix frontend run build` for frontend checks. The Playwright suite exercises desktop, phone and tablet viewports and saves board screenshots to its local test-results directory.

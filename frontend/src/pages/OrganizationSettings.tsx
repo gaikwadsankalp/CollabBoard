@@ -1,3 +1,4 @@
+import { Feedback, ValidatedForm } from '../components/Interface'
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -38,10 +39,10 @@ export function OrganizationSettings({ org, userId }: { org: Organization; userI
   }
   return <div className="org-settings">
     <h1>{org.name} settings</h1>
-    {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+    <Feedback error={error} message={message} />
     <fieldset disabled={busy}>
       <section><h2>Members</h2>
-        {members.isPending ? <p>Loading members…</p> : members.isError ? <p role="alert">{organizationError(members.error)}</p> :
+        {members.isPending ? <p className="loading" role="status">Loading members…</p> : members.isError ? <p role="alert">{organizationError(members.error)}</p> :
           <div className="overflow-x-auto"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead>
           <tbody>{members.data.map(m => {
             const self = m.userId === userId
@@ -59,24 +60,24 @@ export function OrganizationSettings({ org, userId }: { org: Organization; userI
           })}</tbody></table></div>}
       </section>
       {manager && <section><h2>Invitations</h2>
-        <form onSubmit={invite}><label>Email address<input required type="email" maxLength={255} name="email" /></label>
+        <ValidatedForm onSubmit={invite}><label>Email address<input required type="email" maxLength={255} name="email" /></label>
           <label>Invitation role<select name="role"><option>MEMBER</option>{owner && <option>ADMIN</option>}</select></label>
-          <button>Create invitation</button></form>
+          <button>Create invitation</button></ValidatedForm>
         {link && <div><label>One-time invitation link<input readOnly value={link} /></label>
           <button className="secondary" onClick={() => navigator.clipboard.writeText(link).then(() => setMessage('Link copied.')).catch(() => setError('Select and copy the link.'))}>Copy link</button></div>}
         <h3>Pending invitations</h3>{invites.isError ? <p role="alert">{organizationError(invites.error)}</p> :
-          invites.isPending ? <p>Loading invitations…</p> : invites.data.length === 0 ? <p>No pending invitations.</p> :
+          invites.isPending ? <p className="loading" role="status">Loading invitations…</p> : invites.data.length === 0 ? <p>No pending invitations.</p> :
           <ul>{invites.data.map(i => <li key={i.id}>{i.email} · {i.role} · expires {new Date(i.expiresAt).toLocaleDateString()}
             <button className="secondary" onClick={() => void act(async () => { await organizations.revoke(org.id, i.id); setLink('') }, 'Invitation revoked.')}>Revoke</button></li>)}</ul>}
       </section>}
       {owner && <section><h2>Organization</h2>
-        <form onSubmit={e => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name'))
+        <ValidatedForm onSubmit={e => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name'))
           void act(() => organizations.rename(org.id, name), 'Organization renamed.') }}>
-          <label>Organization name<input name="name" required maxLength={100} defaultValue={org.name} /></label><button>Rename</button></form>
-        <form onSubmit={e => { e.preventDefault(); if (confirmName === org.name)
+          <label>Organization name<input name="name" required maxLength={100} defaultValue={org.name} /></label><button>Rename</button></ValidatedForm>
+        <ValidatedForm onSubmit={e => { e.preventDefault(); if (confirmName === org.name)
           void act(async () => { await organizations.delete(org.id); exitOrganization() }, 'Organization deleted.') }}>
           <label>Type {org.name} to confirm deletion<input value={confirmName} onChange={e => setConfirmName(e.target.value)} /></label>
-          <button disabled={confirmName !== org.name}>Delete organization</button></form>
+          <button disabled={confirmName !== org.name}>Delete organization</button></ValidatedForm>
       </section>}
     </fieldset>
   </div>

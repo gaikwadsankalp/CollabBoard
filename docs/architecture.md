@@ -99,3 +99,11 @@ The task or comment service writes history in the domain transaction. The audit 
 Each entry keeps the task UUID and title snapshot. The actor foreign key resolves the actor's current display name. COMMENT_ADDED stores the comment UUID so deleting a comment removes its text while preserving attribution. V1 defines nine audit actions and the project-level cascade. Existing task history becomes visible through the feeds, and the application records new actions from this phase forward. No historical events are inferred for earlier unaudited changes.
 
 Task and project timelines use creation time and a UUID tie-breaker. Task history is available while the task exists. After deletion its history is accessible through the authorized project feed and, while recent, the organization dashboard. The dashboard queries the latest ten entries from PostgreSQL in the same read transaction as the membership check. Comments and activity stay outside the Redis statistics cache.
+
+## Responsive workspace
+
+The protected workspace loads as a separate JavaScript chunk after session restoration. Desktop routes share a sidebar and top bar. At 760 CSS pixels and below, a native modal drawer exposes the same navigation. The active route is announced through the current link. Escape restores focus to the opener, while route changes move focus to the main content. The account disclosure keeps logout available on every workspace route.
+
+Tailwind theme tokens define the neutral palette, green accent, borders and panel radius. Shared form and dialog components preserve native constraint validation and modal keyboard behavior. Field errors are associated with the invalid control and preserve existing help text. Mutation feedback uses dismissible live messages. The rendering error boundary provides a recovery link. Loading indicators respect reduced-motion preferences.
+
+Board columns wrap from four to two to one. Task cards pair text with priority, assignment and due-date indicators. The notification bell renders in the top bar while its state and subscription remain scoped to the authorized, mounted board. Moving between viewports changes presentation without reconnecting the project or changing permissions.

@@ -17,11 +17,14 @@ export function AcceptInvitation({ user }: { user?: Account }) {
     finally { setBusy(false) }
   }
   const back = { invite: token }
-  return <main className="mx-auto grid max-w-lg gap-5 px-6 py-20">
+  return <main className="public-card grid gap-5">
     <h1 className="text-3xl font-semibold">Organization invitation</h1>
     {!/^[\w-]{43}$/.test(token) ? <p role="alert">Invalid invitation link.</p> : user ? <>
       <p>Accept as {user.email}</p><button disabled={busy} onClick={accept}>Join organization</button>
-      <button className="secondary" disabled={busy} onClick={() => signOut().catch(() => setError('Sign out failed.'))}>Switch account</button>
+      <button className="secondary" disabled={busy} onClick={async () => {
+        setBusy(true)
+        try { await signOut() } catch { setError('Sign out failed. Please try again.') } finally { setBusy(false) }
+      }}>Switch account</button>
     </> : <><p>Sign in or register with the email address on your invitation.</p>
       <Link to="/login" state={back}>Sign in</Link><Link to="/register" state={back}>Create an account</Link></>}
     {error && <p role="alert">{error}</p>}

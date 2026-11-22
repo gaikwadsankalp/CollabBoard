@@ -1,3 +1,4 @@
+import { ValidatedForm } from './Interface'
 import { useState, type ReactNode } from 'react'
 import { FormDialog } from './ProjectForm'
 import { priorities, statuses, columnNames, type TaskInput, type Task, type Priority, type Status } from '../types/project'
@@ -47,7 +48,7 @@ export function TaskForm({ project, task, status, members, close, saved, childre
       <div className="actions"><button disabled={busy} onClick={() => save(conflict.draft, conflict.server.version)}>Keep mine</button>
         <button disabled={busy} onClick={useLatest}>Use theirs</button>
         <button disabled={busy} onClick={close}>Cancel</button></div>
-    </section> : <form key={base?.version} onSubmit={async e => {
+    </section> : <ValidatedForm key={base?.version} onSubmit={async e => {
       e.preventDefault()
       const fields = new FormData(e.currentTarget)
       const text = (key: string) => String(fields.get(key) ?? '')
@@ -65,7 +66,7 @@ export function TaskForm({ project, task, status, members, close, saved, childre
       <label>Due date<input type="date" name="dueDate" defaultValue={base?.dueDate ?? ''} /></label>
       {error && <p role="alert">{error}</p>}<div className="actions"><button disabled={busy}>Save task</button>
         <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button></div>
-    </form>}
+    </ValidatedForm>}
     {!conflict && children}
   </FormDialog>
 }

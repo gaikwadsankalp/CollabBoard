@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../components/Interface'
 import { useState, type FormEvent } from 'react'
 import axios from 'axios'
 import { Link, Navigate, useLocation } from 'react-router-dom'
@@ -33,18 +34,18 @@ export function AuthPage({ register, signedIn }: { register: boolean; signedIn: 
     } finally { setBusy(false) }
   }
 
-  return <main className="mx-auto max-w-md px-6 py-16 sm:py-24">
-    <p className="mb-10 text-lg font-semibold text-emerald-800">CollabBoard</p>
+  return <main className="public-card">
+    <p className="brand">CollabBoard</p>
     <h1 className="mb-7 text-3xl font-semibold tracking-tight">{title}</h1>
-    <form onSubmit={submit} className="grid gap-5">
+    <ValidatedForm onSubmit={submit} className="grid gap-5">
       {register && <label>Name<input name="name" autoComplete="name" required maxLength={100} /></label>}
       <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={255} /></label>
       <label>Password<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'}
-        required minLength={register ? 8 : 1} maxLength={72} /></label>
-      {register && <p className="text-sm text-stone-600">Use at least 8 characters.</p>}
+        aria-describedby={register ? 'password-guidance' : undefined} required minLength={register ? 8 : 1} maxLength={72} /></label>
+      {register && <p id="password-guidance" className="text-sm text-stone-600">Use at least 8 characters.</p>}
       {error && <p role="alert" className="text-red-800">{error}</p>}
       <button disabled={busy}>{busy ? 'Please wait…' : title}</button>
-    </form>
+    </ValidatedForm>
     <Link state={invite ? { invite } : null} className="mt-6 inline-block text-emerald-800 underline" to={register ? '/login' : '/register'}>
       {register ? 'Sign in to an existing account' : 'Create an account'}
     </Link>

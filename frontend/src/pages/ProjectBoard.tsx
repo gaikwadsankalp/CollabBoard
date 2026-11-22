@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import { Feedback } from '../components/Interface'
 import { FormDialog } from '../components/ProjectForm'
 import { useProjectEvents } from '../components/LiveConnection'
 import { TaskDiscussion } from '../components/TaskDiscussion'
@@ -14,17 +16,17 @@ import { Pager } from './ProjectList'
 import { columnNames, statuses, priorities, type Filters, type Task, type Status, type Project } from '../types/project'
 import type { Organization } from '../types/organization'
 
-export function ProjectBoard({ org, id, userId }: { org: Organization; id: string; userId: string }) {
+export function ProjectBoard({ org, id, userId, notificationSlot }: { org: Organization; id: string; userId: string; notificationSlot?: HTMLElement | null }) {
   const query = useQuery({ queryKey: ['project', org.id, id], queryFn: () => projects.get(id) })
-  if (query.isPending) return <p role="status">Loading project…</p>
+  if (query.isPending) return <p className="loading" role="status">Loading project…</p>
   if (query.isError) return <p role="alert">{projectError(query.error)}</p>
   if (query.data.organizationId !== org.id) return <p role="alert">Resource not found.</p>
-  return <Board org={org} project={query.data} userId={userId} />
+  return <Board org={org} project={query.data} userId={userId} notificationSlot={notificationSlot} />
 }
 
 const initialFilters: Filters = { q: '', status: '', assigneeId: '', priority: '', sort: 'createdAt,desc' }
 
-function Board({ org, project, userId }: { org: Organization; project: Project; userId: string }) {
+function Board({ org, project, userId, notificationSlot }: { org: Organization; project: Project; userId: string; notificationSlot?: HTMLElement | null }) {
   const live = useProjectEvents(org.id, project.id, userId)
   const [notifications, setNotifications] = useState(false)
   const client = useQueryClient()
@@ -74,9 +76,13 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
   }
   function card(t: Task) {
     const assignee = members.data?.find(m => m.userId === t.assigneeId)
+    const name = t.assigneeId ? assignee?.name ?? 'Assigned' : 'Unassigned'
+    const overdue = t.dueDate && t.status !== 'DONE' && t.dueDate < new Date().toISOString().slice(0,10)
     return <><strong className={live.highlight === t.id ? 'live-highlight' : undefined}>{t.title}</strong>
       {t.description && <p>{t.description}</p>}
-      <p>{t.priority} · {t.assigneeId ? assignee?.name ?? 'Assigned' : 'Unassigned'}{t.dueDate && ' · ' + t.dueDate}</p>
+      <div className="task-meta"><span className={'priority priority-' + t.priority.toLowerCase()}>{t.priority}</span>
+        <span><i className="avatar" aria-hidden="true">{t.assigneeId ? name.charAt(0).toUpperCase() : '–'}</i>{name}</span>
+        {t.dueDate && <time dateTime={t.dueDate} className={overdue ? 'overdue' : ''}>{overdue ? 'Overdue' : 'Due'} · {t.dueDate}</time>}</div>
       {list && <p>{columnNames[t.status]}</p>}
       <div className="actions"><button className="secondary" onClick={() => setDiscussion(t)}>Discussion</button>{(manager || t.createdBy === userId || t.assigneeId === userId) &&
         <button className="secondary" disabled={!members.data || busy} onClick={() => setForm({ status: t.status, task: t })}>Edit task</button>}
@@ -84,18 +90,20 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
     </>
   }
   function filter(key: keyof Filters, value: string) { setPage(0); setFilters(old => ({ ...old, [key]: value })) }
-  return <section className="project-detail">
-    <Link to={'/orgs/' + org.id + '/projects'}>All projects</Link><h1>{project.name}</h1>
-    <div className="actions"><span>{live.ready ? 'Board synced' : 'Connecting to board'}</span>
-      <button className="secondary" aria-expanded={notifications} onClick={() => { setNotifications(!notifications); live.markRead() }}>
-        Notifications ({live.unseen})</button></div>
+  const bell = <div className="notifications"><button className="secondary" aria-label={'Notifications (' + live.unseen + ')'} aria-expanded={notifications} onClick={() => { setNotifications(!notifications); live.markRead() }}>
+        <span aria-hidden="true">🔔</span> {live.unseen}</button>
     {notifications && <section aria-label="Live notifications">{live.notices.length ?
       <ol>{live.notices.map((text,index) => <li key={index}>{text}</li>)}</ol> : <p>No updates from teammates yet.</p>}</section>}
-    <span className="sr-only" aria-live="polite">{live.notices[0]}</span>
+    </div>
+  return <section className="project-detail">
+    <Link to={'/orgs/' + org.id + '/projects'}>All projects</Link><h1>{project.name}</h1>
+    {notificationSlot ? createPortal(bell, notificationSlot) : bell}
+    <p className="board-status">{live.ready ? 'Board synced' : 'Connecting to board'}</p>
+    <span className="latest-notice" aria-live="polite">{live.notices[0]}</span>
     {project.description && <p>{project.description}</p>}
     {manager && <div className="actions"><button className="secondary" onClick={() => setEditing(true)}>Edit project</button>
       <button className="secondary" disabled={busy} onClick={() => remove()}>Delete project</button></div>}
-    {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+    <Feedback error={error} message={message} />
     {members.isError && <p role="alert">{projectError(members.error)}</p>}
     <div className="section-heading"><h2>Tasks{board.data && ' (' + statuses.reduce((n,s) => n + board.data[s].totalElements, 0) + ')'}</h2>
       <button onClick={() => setList(!list)}>{list ? 'View board' : 'Search and filter tasks'}</button></div>
@@ -109,10 +117,11 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
           {members.data?.map(m => <option key={m.id} value={m.userId}>{m.name}</option>)}</select></label>
         <label>Sort tasks<select value={filters.sort} onChange={e => filter('sort', e.target.value)}><option value="createdAt,desc">Newest first</option>
           <option value="title,asc">Title A–Z</option><option value="dueDate,asc">Due date</option></select></label></div>
-      {tasks.isPending ? <p role="status">Loading tasks…</p> : tasks.isError ? <p role="alert">{projectError(tasks.error)}</p> :
-        <>{tasks.data.content.length ? <ul>{tasks.data.content.map(t => <li className="task-card" key={t.id}>{card(t)}</li>)}</ul> : <p>No matching tasks.</p>}
+      {tasks.isPending ? <p className="loading" role="status">Loading tasks…</p> : tasks.isError ? <p role="alert">{projectError(tasks.error)}</p> :
+        <>{tasks.data.content.length ? <ul>{tasks.data.content.map(t => <li className="task-card" key={t.id}>{card(t)}</li>)}</ul> : <div className="empty"><p>No matching tasks.</p>
+          <button className="secondary" onClick={() => { setTitleSearch(''); setFilters(initialFilters); setPage(0); setList(false) }}>Return to board</button></div>}
           <Pager page={page} pages={tasks.data.totalPages} change={setPage} /></>}
-    </> : board.isPending ? <p role="status">Loading board…</p> : board.isError ? <p role="alert">{projectError(board.error)}</p> :
+    </> : board.isPending ? <p className="loading" role="status">Loading board…</p> : board.isError ? <p role="alert">{projectError(board.error)}</p> :
       <TaskBoard board={board.data} card={card} canMove={t => !busy && (manager || t.createdBy === userId || t.assigneeId === userId)}
         add={members.data ? status => setForm({ status }) : undefined} showAll={s => { setList(true); filter('status', s) }}
         reload={async () => { await Promise.all([client.invalidateQueries({ queryKey: ['board', id] }),

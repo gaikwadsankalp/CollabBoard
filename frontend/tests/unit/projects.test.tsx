@@ -47,6 +47,10 @@ test('failed project list renders an error instead of an empty list', async () =
   mount(<ProjectList org={org} />)
   await screen.findByRole('alert')
   expect(screen.queryByText('No projects on this page.')).toBeNull()
+  vi.mocked(projects.list).mockResolvedValue(empty)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await screen.findByText('No projects on this page.')
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('an organization/project route mismatch does not render the returned project or fetch its board', async () => {

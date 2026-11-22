@@ -252,3 +252,19 @@ Started from clean local master at `5b3bbed`. Implemented authenticated STOMP ov
 During verification, a rejected STOMP frame initially left the transport open. Explicit closure on denial fixed that failure. The stale-drag regression now picks up the original version before the competing edit. It still checks the conflict, rollback and successful retry.
 
 Final verification used `./mvnw.cmd -B -ntp clean verify` with real PostgreSQL and Redis in Testcontainers. All 16 unit and 68 integration tests passed with zero skips, including delivery of the committed unassignment to a remaining member. Both Edge Playwright workflows passed against the rebuilt disposable Compose stack, including a second user receiving a drag-and-drop move and a foreign user being denied project access. The disposable stack was removed. Phase 9 is ready for review.
+
+## Phase 10 — 23 November 2026
+
+Started from clean master at `03ee2f6`. Updated the workspace navigation, account and connection controls, responsive board, dashboard statistics, comment and activity presentation. Shared components handle forms, dialogs, dismissible feedback and recovery from render failures. Authenticated routes now load the workspace separately from the public entry bundle.
+
+| Verification | Observed result |
+| --- | --- |
+| Backend regression | `./mvnw.cmd -B -ntp clean verify` passed all 16 unit and 68 integration tests with zero skips against the existing PostgreSQL and Redis Testcontainers setup. |
+| Frontend regression | All 22 Vitest tests passed. Tests cover field errors and existing hints, announced feedback, error-boundary recovery, pending and empty project lists, retry after an error, permissions and stale edits. Oxlint with warnings treated as errors, TypeScript checking and the production build passed. |
+| Desktop | In Edge at 1280 × 720, the project lifecycle, pointer and keyboard moves, reorder, stale drag recovery, comments, activity, dashboard totals and foreign-project denial passed. |
+| Phone and tablet | At 390 × 844 a member joined an organization, navigated through the drawer with keyboard focus checks, saw an owner's move live, read the notification and created a task that appeared on the owner's board. At 820 × 1180 the board used two columns and the sidebar returned. Account logout worked. The tested phone settings and phone/tablet board views had no document-level horizontal overflow. |
+| Browser and runtime | Both Playwright workflows passed against a fresh isolated Compose stack with the standard rate limits. Reviewed screenshots of all three board sizes. Direct and proxied health both returned UP after removing the disposable stack. |
+
+The first mobile run identified focus returning to the old navigation control after selecting a different route. The final test checks focus on the destination content and separately checks that Escape returns focus to Menu. Validation tests also caught reentrant validity checks in the DOM test environment. Validation now reads the controls’ validity state directly. Oxlint supports the existing TypeScript 7 toolchain. The signed-in workspace split removed the earlier production chunk-size warning.
+
+Phase 10 is complete. Phase 11 requires approval.

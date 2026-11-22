@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { projectError, projects } from '../api/projects'
 import type { Project } from '../types/project'
 
-export function FormDialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} aria-label={title} onCancel={event => { event.preventDefault(); close() }}>
-    <h2>{title}</h2>{children}
-  </dialog>
-}
+import { Modal as FormDialog, ValidatedForm } from './Interface'
+export { FormDialog }
 
 export function ProjectForm({ org, project, saved, close }: {
   org: string; project?: Project; saved: (p: Project) => void; close: () => void
@@ -16,7 +11,7 @@ export function ProjectForm({ org, project, saved, close }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return <FormDialog title={project ? 'Edit project' : 'Create project'} close={() => { if (!busy) close() }}>
-    <form onSubmit={async event => {
+    <ValidatedForm onSubmit={async event => {
       event.preventDefault()
       const data = new FormData(event.currentTarget)
       const input = { name: String(data.get('name')), description: String(data.get('description')) || null }
@@ -29,6 +24,6 @@ export function ProjectForm({ org, project, saved, close }: {
       {error && <p role="alert">{error}</p>}
       <div className="actions"><button disabled={busy}>Save project</button>
         <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button></div>
-    </form>
+    </ValidatedForm>
   </FormDialog>
 }
