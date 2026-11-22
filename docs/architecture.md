@@ -62,6 +62,12 @@ Membership mutations take a PostgreSQL row lock on the organization, then read t
 
 Creating, accepting and revoking invitations use the same organization lock. Acceptance locates that lock by a SHA-256 digest, re-reads the invitation within its organization, checks the signed-in email, expiry and lifecycle state, then creates the membership and marks the invite accepted in one transaction. The UI displays the raw link once. nginx access logs omit query strings and referrers. Only OWNER and ADMIN can list pending invitations.
 
+### Phase 5 projects and tasks
+
+Every project belongs to one organization and inherits its membership. ID-only operations resolve the stored organization through a caller-membership query and load the entity by ID and organization. Writes acquire the organization's existing row lock before rechecking the caller's current role. Assignment validates the selected user against membership in that same organization. Task edit and delete permissions depend on both role and the persisted creator/assignee.
+
+The project name index resolves competing creates and renames. A conflict rolls back the transaction and maps to PROJECT_NAME_EXISTS. Project deletion uses the V1 database cascades. Task lists constrain both project and organization before applying search, filters, the sort whitelist and pagination. Board reads use one repeatable-read transaction so the four bounded column queries see the same snapshot. New tasks, and tasks whose status changes, append to the selected column.
+
 ## REST and events
 
 The JSON API groups auth, organizations, members, invitations, projects, tasks, comments, history, activity and dashboard resources under /api. Creation returns 201 with Location and deletion returns 204. Lists whitelist sort fields, cap page size at 100 and return page metadata. The board groups tasks by status in position order with a documented per-column limit. ProblemDetail carries a stable code and field errors where relevant. Public health exposes minimal status. OpenAPI and Swagger UI are available in dev.

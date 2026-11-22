@@ -55,6 +55,8 @@ export function App() {
     <Route path="/invite/accept" element={<AcceptInvitation user={session?.user} />} />
     <Route path="/" element={workspace(false)} />
     <Route path="/orgs/:orgId" element={workspace(false)} />
+    <Route path="/orgs/:orgId/projects" element={workspace(false)} />
+    <Route path="/orgs/:orgId/projects/:projectId" element={workspace(false)} />
     <Route path="/orgs/:orgId/settings" element={workspace(true)} />
     <Route path="*" element={<main className="p-10"><h1>Page not found</h1></main>} />
   </Routes>

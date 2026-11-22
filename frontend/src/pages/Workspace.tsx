@@ -1,11 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { organizationError, organizations } from '../api/organizations'
+import { ProjectList } from './ProjectList'
+import { ProjectBoard } from './ProjectBoard'
 import { OrganizationSettings } from './OrganizationSettings'
 
 function WorkspaceView({ userId, settings, children }: { userId: string; settings: boolean; children: ReactNode }) {
-  const { orgId } = useParams()
+  const { orgId, projectId } = useParams()
+  const location = useLocation()
+  const projectsPage = location.pathname.endsWith('/projects')
   const navigate = useNavigate()
   const client = useQueryClient()
   const mine = useQuery({ queryKey: ['organizations'], queryFn: organizations.mine })
@@ -32,17 +36,20 @@ function WorkspaceView({ userId, settings, children }: { userId: string; setting
       {mine.data.length > 0 && <label>Organization<select value={orgId ?? ''} onChange={e => navigate('/orgs/' + e.target.value)}>
         {!mine.data.some(o => o.id === orgId) && <option value={orgId}>Select organization</option>}
         {mine.data.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
-      {orgId && org.data && !org.isError && <nav><Link to={'/orgs/' + orgId}>Overview</Link><Link to={'/orgs/' + orgId + '/settings'}>Settings</Link></nav>}
+      {orgId && org.data && !org.isError && <nav><Link to={'/orgs/' + orgId}>Overview</Link><Link to={'/orgs/' + orgId + '/projects'}>Projects</Link><Link to={'/orgs/' + orgId + '/settings'}>Settings</Link></nav>}
       <form onSubmit={create}><label>New organization<input name="name" required maxLength={100} /></label>
         <button disabled={creating}>Create organization</button></form>
       {error && <p role="alert">{error}</p>}
     </aside>
     <article>{orgId && org.isError ? <p role="alert">{organizationError(org.error)}</p> :
       orgId && org.isPending ? <p role="status">Loading organization…</p> :
+      org.data && projectId ? <ProjectBoard key={projectId} org={org.data} id={projectId} userId={userId} /> :
       org.data && settings ? <OrganizationSettings key={org.data.id} org={org.data} userId={userId} /> :
       <><h1>{org.data?.name ?? 'Your organizations'}</h1>
         {org.data ? <p>Your role: {org.data.role}</p> : <p>Create an organization to invite your team.</p>}
-        {children}</>}</article>
+        {location.state?.message && <p role="status">{location.state.message}</p>}
+        {org.data && <ProjectList key={org.data.id} org={org.data} />}
+        {!projectsPage && children}</>}</article>
   </main>
 }
 

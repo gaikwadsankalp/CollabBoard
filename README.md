@@ -1,6 +1,6 @@
 # CollabBoard
 
-CollabBoard is a multi-tenant project collaboration application in development. The four-service stack includes a Java 21 / Spring Boot API and a React / TypeScript frontend. Users can register, sign in, reload a session and sign out. The protected home page displays the current user and service health. Users can create and switch organizations, manage members and accept invitations. Project and board features are scheduled for later phases.
+CollabBoard is a multi-tenant project collaboration application in development. The four-service stack includes a Java 21 / Spring Boot API and a React / TypeScript frontend. Users can register, sign in, reload a session and sign out. The protected home page displays the current user and service health. Users can create and switch organizations, manage members and accept invitations. Organization members can browse projects, open Kanban boards, create and assign tasks, and search their work.
 
 ## Run with Docker Desktop
 
@@ -92,6 +92,24 @@ $env:E2E_BASE_URL = 'http://localhost:3000'
 $env:PLAYWRIGHT_CHANNEL = 'msedge'
 npm --prefix frontend run e2e
 ```
+
+## Projects, tasks and boards
+
+Open an organization's overview or choose **Projects** in its sidebar. OWNERs and ADMINs can create, rename and delete projects. Every organization member can view projects and create tasks. A MEMBER can edit tasks they created or are assigned to, and delete tasks they created. Use the task editor to change status or assignment. The board displays up to 50 tasks per column, with the full column count. **Search and filter tasks** opens the paginated list.
+
+| Resource | Operations |
+| --- | --- |
+| /api/organizations/{orgId}/projects | GET a page or POST a project |
+| /api/projects/{projectId} | GET, PATCH or DELETE a project |
+| /api/projects/{projectId}/tasks | GET a filtered page or POST a task |
+| /api/tasks/{taskId} | GET, PATCH or DELETE a task |
+| /api/projects/{projectId}/board | GET four status columns in position order |
+
+Project names must be nonblank and at most 100 characters. Names are case-insensitively unique within the organization. A duplicate returns 409 with PROJECT_NAME_EXISTS. Partial updates preserve omitted fields. A description, due date or assignee can be cleared with JSON null. The project and organization of an existing task are immutable in this API. Project deletion also deletes the project's tasks, comments and history.
+
+Both list endpoints accept page (zero-based), size (1–100, default 20) and sort (default createdAt,desc). Results include content, page, size, totalElements and totalPages. Project sort fields are name, createdAt and updatedAt. Task sort fields are title, status, priority, dueDate, createdAt, updatedAt and position. Each sort accepts asc or desc and uses the UUID to break ties. Task filters are status, priority, assigneeId and q (case-insensitive literal title search).
+
+The browser suite now covers both invitations and project/task management. Run it against a disposable stack as described above. Drag-and-drop, the move endpoint and the client version-conflict workflow are scheduled for Phase 6.
 
 ## PostgreSQL schema
 

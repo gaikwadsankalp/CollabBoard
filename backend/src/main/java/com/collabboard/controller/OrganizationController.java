@@ -1,6 +1,7 @@
 package com.collabboard.controller;
 
 import com.collabboard.dto.response.*;
+import com.collabboard.dto.request.StrictRequest;
 import com.collabboard.entity.Role;
 import com.collabboard.service.*;
 import jakarta.validation.Valid;
@@ -14,11 +15,6 @@ import java.util.*;
 @RestController
 @RequestMapping("/api")
 public class OrganizationController {
-    // No request DTO accepts a caller, tenant or member ID in place of the authenticated/path identity.
-    public interface StrictRequest {
-        @com.fasterxml.jackson.annotation.JsonAnySetter
-        default void unexpected(String field, Object value) { throw new IllegalArgumentException("Unexpected request field"); }
-    }
     public record Name(@NotBlank @Size(max=100) String name) implements StrictRequest {}
     public record ChangeRole(@NotNull Role role) implements StrictRequest {}
     public record Invite(@NotBlank @Email @Size(max=255) String email, @NotNull Role role) implements StrictRequest {}

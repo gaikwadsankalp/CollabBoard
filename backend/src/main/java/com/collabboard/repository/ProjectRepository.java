@@ -8,6 +8,9 @@ import java.util.UUID;
 
 public interface ProjectRepository extends Repository<Project, UUID> {
     Project save(Project entity);
+    Project saveAndFlush(Project entity);
+    void delete(Project entity);
+    org.springframework.data.domain.Page<Project> findByOrganization_Id(UUID org, org.springframework.data.domain.Pageable page);
 
     Optional<Project> findByIdAndOrganization_Id(UUID id, UUID organizationId);
 

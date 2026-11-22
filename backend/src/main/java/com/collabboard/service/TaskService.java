@@ -1,0 +1,126 @@
+package com.collabboard.service;
+
+import com.collabboard.dto.request.*;
+import com.collabboard.dto.response.*;
+import com.collabboard.entity.*;
+import com.collabboard.exception.AuthProblem;
+import com.collabboard.repository.*;
+import com.collabboard.security.Permissions;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.*;
+import java.time.format.DateTimeParseException;
+import java.util.*;
+import static com.collabboard.dto.request.PageOptions.invalid;
+
+@Service
+@Transactional
+public class TaskService {
+    public static final int BOARD_LIMIT = 50;
+    private final TaskRepository tasks;
+    private final ProjectRepository projects;
+    private final OrganizationMemberRepository members;
+    private final OrgAccessService access;
+
+    public TaskService(TaskRepository tasks, ProjectRepository projects, OrganizationMemberRepository members, OrgAccessService access) {
+        this.tasks = tasks;
+        this.projects = projects;
+        this.members = members;
+        this.access = access;
+    }
+
+    @Transactional(readOnly=true)
+    public PageView<TaskView> list(UUID actor, UUID project, TaskStatus status, Priority priority, UUID assignee, String q, PageOptions options) {
+        UUID org = access.resourceContext("projects", project, actor).organizationId();
+        if (assignee != null) assignee(org, assignee);
+        var page = options.validated(Set.of("title", "status", "priority", "dueDate", "createdAt", "updatedAt", "position"));
+        return PageView.from(tasks.search(org, project, status == null, status, priority == null, priority,
+                assignee == null, assignee, q, page).map(TaskView::from));
+    }
+
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Map<TaskStatus, PageView<TaskView>> board(UUID actor, UUID project) {
+        UUID org = access.resourceContext("projects", project, actor).organizationId();
+        var columns = new EnumMap<TaskStatus, PageView<TaskView>>(TaskStatus.class);
+        var first = PageRequest.of(0, BOARD_LIMIT, Sort.by("position", "id"));
+        for (TaskStatus status : TaskStatus.values())
+            columns.put(status, PageView.from(tasks.findByOrganization_IdAndProject_IdAndStatus(org, project, status, first).map(TaskView::from)));
+        return columns;
+    }
+
+    public TaskView create(UUID actor, UUID projectId, TaskCreate input) {
+        UUID org = access.resourceContext("projects", projectId, actor).organizationId();
+        var caller = access.lockMember(org, actor);
+        access.requireRole(caller, Permissions.Action.CREATE_TASK, null, false);
+        var project = projects.findByIdAndOrganization_Id(projectId, org).orElseThrow(OrgAccessService::missing);
+        var task = new Task();
+        task.setProject(project);
+        task.setOrganization(caller.getOrganization());
+        task.setCreatedBy(caller.getUser());
+        task.setTitle(input.title());
+        task.setDescription(input.description());
+        task.setDueDate(input.dueDate());
+        task.setPriority(input.priority() == null ? Priority.MEDIUM : input.priority());
+        task.setAssignedTo(assignee(org, input.assigneeId()));
+        append(task, input.status() == null ? TaskStatus.TODO : input.status());
+        return TaskView.from(tasks.saveAndFlush(task));
+    }
+
+    private User assignee(UUID org, UUID id) {
+        if (id == null) return null;
+        return members.findByOrganization_IdAndUser_Id(org, id).orElseThrow(() -> invalid("Assignee must belong to the organization.")).getUser();
+    }
+
+    private void append(Task task, TaskStatus status) {
+        task.setStatus(status);
+        task.setPosition(tasks.lastPosition(task.getOrganization().getId(),task.getProject().getId(),status) + 1);
+    }
+
+    @Transactional(readOnly=true)
+    public TaskView get(UUID actor, UUID id) {
+        UUID org = access.resourceContext("tasks", id, actor).organizationId();
+        return TaskView.from(tasks.findByIdAndOrganization_Id(id, org).orElseThrow(OrgAccessService::missing));
+    }
+
+    private Task writable(UUID actor, UUID id, Permissions.Action action) {
+        UUID org = access.resourceContext("tasks", id, actor).organizationId();
+        var caller = access.lockMember(org, actor);
+        var task = tasks.findByIdAndOrganization_Id(id, org).orElseThrow(OrgAccessService::missing);
+        boolean created = actor.equals(task.getCreatedBy().getId());
+        boolean assigned = task.getAssignedTo() != null && actor.equals(task.getAssignedTo().getId());
+        if (!Permissions.allows(caller.getRole(), action, null, created, assigned)) throw AuthProblem.forbidden();
+        return task;
+    }
+
+    public TaskView update(UUID actor, UUID id, PatchFields patch) {
+        var task = writable(actor, id, Permissions.Action.EDIT_TASK);
+        patch.validate(Set.of("title", "description", "status", "priority", "dueDate", "assigneeId"));
+        if (patch.has("title")) task.setTitle(patch.requiredText("title", 200));
+        if (patch.has("description")) {
+            String description = patch.text("description", true);
+            if (description != null && description.length() > 10000) throw invalid("Description exceeds 10000 characters.");
+            task.setDescription(description);
+        }
+        try {
+            if (patch.has("priority")) task.setPriority(Priority.valueOf(patch.text("priority", false)));
+            if (patch.has("status")) {
+                var status = TaskStatus.valueOf(patch.text("status", false));
+                if (status != task.getStatus()) append(task, status);
+            }
+            if (patch.has("dueDate")) {
+                String date = patch.text("dueDate", true);
+                task.setDueDate(date == null ? null : LocalDate.parse(date));
+            }
+            if (patch.has("assigneeId")) {
+                String value = patch.text("assigneeId", true);
+                task.setAssignedTo(assignee(task.getOrganization().getId(), value == null ? null : UUID.fromString(value)));
+            }
+        } catch (IllegalArgumentException | DateTimeParseException ex) {
+            throw invalid("Invalid task field value.");
+        }
+        return TaskView.from(tasks.saveAndFlush(task));
+    }
+
+    public void delete(UUID actor, UUID id) { tasks.delete(writable(actor, id, Permissions.Action.DELETE_TASK)); }
+}

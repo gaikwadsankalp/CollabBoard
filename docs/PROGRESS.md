@@ -144,3 +144,24 @@ All membership and invitation lifecycle changes serialize on the organization ro
 | `docker compose up --build -d --wait`, `docker compose ps`, and PowerShell HTTP probes | All four development services running. Direct and proxied health both UP. The separate browser-test Compose project and its disposable volume were removed. |
 
 The first Playwright launch overlapped a clean npm installation and failed to load a package. Running the checks sequentially exposed a genuine session issue: the first authenticated bearer request cleared the CSRF cookie, causing the subsequent page reload to redirect to login. Login and registration already issue fresh CSRF cookies explicitly. The stateless bearer path now preserves that cookie. A backend regression assertion and the original two-user browser assertion both passed. The full refresh/logout CSRF and Origin suite passed unchanged.
+
+## Phase 5 — 22 November 2026
+
+### Scope and behavior
+
+Organization members can list and view projects. OWNER and ADMIN can also create, rename, edit and delete them. Project access follows organization membership. PostgreSQL enforces case-insensitive project name uniqueness per organization. Duplicate writes return 409, a prohibited write by a member returns 403, and foreign or missing project IDs return 404. Project updates preserve tasks, comments and history. Deleting the project cascades to its children.
+
+The workspace includes an organization overview, project list, project forms and a four-column task board. Task CRUD supports assignment to a current organization member, status, priority and due date. The task list supports literal title search, filters, sorting and pagination. Each board column shows up to 50 tasks in position order with its full count and a link to the filtered list for overflow. The board reads its columns from a single PostgreSQL snapshot. The existing V1 schema supports these operations.
+
+### Verification
+
+| Check | Observed result |
+| --- | --- |
+| Maven clean verify | 7 unit and 50 integration tests passed with zero skips. PostgreSQL 16 and Redis 7 ran under Testcontainers. Flyway applied V1 to fresh PostgreSQL and validated its checksum. |
+| Project API and database | Tests exercised all three roles, foreign and missing IDs, malformed inputs, scoped pagination and sorting, duplicate creates and renames, and concurrent creates with the same name. Stored rows confirmed that renaming preserved children and that deleting one project preserved the other project and its children. |
+| Task API and board | Tests exercised creator and assignee permissions, foreign assignments, status changes, bounded and ordered columns, filters, literal title search and pagination. |
+| Frontend clean install, Vitest and production build | npm ci succeeded. All 13 tests passed across four files. TypeScript checking and the Vite build passed. |
+| Playwright against isolated Compose with Edge | Both browser tests passed. They covered invitation acceptance and the project/task workflow, including persistence across reload, search, deletion and a separate user's attempt to open the project. The initial task-edit test timed out locating the status selector. Scoping the locator to the edit dialog and using the accessible combobox role fixed it with all assertions intact. |
+| Development Compose stack | All four services running. Direct backend health and frontend-proxied API health both returned UP. |
+
+Phase 5 is complete. Phase 6 awaits approval.
