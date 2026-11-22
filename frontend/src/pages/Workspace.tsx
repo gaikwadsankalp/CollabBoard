@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { organizationError, organizations } from '../api/organizations'
+import { DashboardSummary } from '../components/DashboardSummary'
 import { ProjectList } from './ProjectList'
 import { ProjectBoard } from './ProjectBoard'
 import { OrganizationSettings } from './OrganizationSettings'
@@ -48,6 +49,7 @@ function WorkspaceView({ userId, settings, children }: { userId: string; setting
       <><h1>{org.data?.name ?? 'Your organizations'}</h1>
         {org.data ? <p>Your role: {org.data.role}</p> : <p>Create an organization to invite your team.</p>}
         {location.state?.message && <p role="status">{location.state.message}</p>}
+        {org.data && !projectsPage && <DashboardSummary org={org.data.id} user={userId} />}
         {org.data && <ProjectList key={org.data.id} org={org.data} />}
         {!projectsPage && children}</>}</article>
   </main>

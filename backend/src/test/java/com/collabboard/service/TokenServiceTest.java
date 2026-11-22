@@ -13,8 +13,9 @@ import static org.mockito.Mockito.*;
 class TokenServiceTest {
     private final RefreshTokenRepository tokens = mock(RefreshTokenRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final AuthRateLimiter limiter = mock(AuthRateLimiter.class);
     private final TokenService service = new TokenService(tokens, users,
-            new AuthSettings("", 15, 7, true, "Lax", List.of("https://example.test")), new AuthRateLimiter());
+            new AuthSettings("", 15, 7, true, "Lax", List.of("https://example.test")), limiter);
     private final String raw = "a".repeat(43);
 
     private RefreshToken locked() {
@@ -35,6 +36,7 @@ class TokenServiceTest {
         var old = locked();
         when(tokens.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var next = service.rotate(raw).orElseThrow();
+        verify(limiter).check("refresh-email", "member@example.test");
         assertThat(old.getRevokedAt()).isNotNull();
         assertThat(old.getReplacedBy()).isSameAs(next.row());
         assertThat(next.row().getFamilyId()).isEqualTo(old.getFamilyId());

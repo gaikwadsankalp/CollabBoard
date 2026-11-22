@@ -33,7 +33,9 @@ public abstract class DatabaseIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>(DockerImageName.parse("redis:7")).withExposedPorts(6379);
+            // Keep the container and its mapped port alive while outage tests stop and restart Redis itself.
+            return new GenericContainer<>(DockerImageName.parse("redis:7")).withExposedPorts(6379)
+                    .withCommand("sh", "-c", "redis-server --daemonize yes && exec sleep infinity");
         }
     }
 }

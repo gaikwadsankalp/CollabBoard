@@ -69,7 +69,7 @@ Refresh and logout require the X-XSRF-TOKEN header matching the readable XSRF-TO
 
 Reusing a rotated token revokes its entire family. Simultaneous refreshes in different tabs can require a new login. Axios shares one in-flight refresh within a tab. Logout ends refresh capability and clears client state. An already-issued access JWT expires at its signed deadline.
 
-Phase 3 limits registration, login and refresh in backend memory. Each endpoint allows ten attempts per minute per IP, with a separate account/email budget when available. Counters reset on backend restart. Redis-backed counters are planned for Phase 7. The local Compose backend port is loopback-only. Keep backend access behind a trusted proxy when deploying, since the server consumes forwarded headers.
+Redis limits registration, login, refresh and invitation acceptance to ten attempts per 60-second window per IP and per account email when available. Backend instances share the counters. The eleventh attempt receives HTTP 429 and a Retry-After header. During a Redis outage each instance enforces a bounded local budget. An outage across several instances therefore loses the single shared limit until Redis returns. The local Compose backend port is loopback-only. Keep backend access behind a trusted proxy when deploying, since the server consumes forwarded headers.
 
 ## Organizations and invitations
 
@@ -117,6 +117,12 @@ Task reads include a numeric `version`. Send that version with every task PATCH 
 The editor shows your draft alongside the server values. **Use theirs** fetches the latest task into the form. **Keep mine** retries only the fields you changed against the displayed server version. A further change prompts for another decision.
 
 Drag a card by its **Move** handle, or focus the handle, press Space, use the arrow keys and press Space to drop. Escape cancels. The board previews a drop immediately and reloads after the request. A stale drop restores the server order and explains the conflict. The browser suite exercises these moves on a disposable Compose stack.
+
+## Organization dashboard
+
+The organization overview calls `GET /api/organizations/{orgId}/dashboard`. It shows task counts by status and priority, overdue work, and your assignments. Overdue means due before the database's current date and still open. The shared statistics expire in 30 seconds and a committed project or task change evicts them immediately. Personal tasks and membership checks come from PostgreSQL on each request.
+
+When Redis is unavailable, a member can still load the dashboard and change tasks. PostgreSQL tracks a revision per organization so a failed eviction or delayed cache fill cannot restore an outdated result after Redis recovers. The combined health endpoint reflects the Redis outage.
 
 ## PostgreSQL schema
 

@@ -187,3 +187,30 @@ An integration test exposed an automatic flush before the status-position query.
 Both Playwright tests passed against the isolated Compose stack using Edge. A second editor made a task stale before a drag. The board rejected the move, restored the current task and then accepted a fresh move. Cross-column pointer moves, keyboard moves and within-column reordering persisted. The invitation flow and cross-tenant project checks also passed.
 
 Phase 6 is complete and ready for local review. Phase 7 awaits approval.
+
+## Phase 7 — 22 November 2026
+
+Work began on clean master at c60b1bc. PowerShell reported Java 21.0.12.1, Maven 3.10.1, Node 24.14.0, npm 11.9.0, Docker 29.8.1, Compose 5.5.1 and Git 2.54.0.windows.1.
+
+The organization overview now displays status and priority counts, overdue work and assignments. The dashboard endpoint verifies membership in PostgreSQL and caches organization-wide aggregates for 30 seconds. PostgreSQL also supplies the caller's personal task list. Flyway V3 records a revision in the same transaction as each project or task change. Redis eviction runs after commit. Readers check both tenant and revision before accepting a cache entry, including after Redis recovers.
+
+Login, registration, refresh and invitation acceptance use atomic Redis counters scoped by endpoint and hashed IP or email. Limits are ten attempts per 60 seconds. A bounded per-process limiter covers outages, and the recovering Redis counter accounts for that process's locally observed attempts. Several disconnected backend instances have separate fallback budgets.
+
+### Verification
+
+| Check | Observed result |
+| --- | --- |
+| Cold and warm dashboards | Real Redis cache statistics recorded a miss on the first request and a hit on a second member's request. JSON contained only the tenant, revision and aggregate values. The TTL was positive and at most 30 seconds. Each caller received their own assignments. |
+| Committed writes and rollback | Creating, editing or deleting a project or task and moving a task evicted only the owning organization's entry. Rolling back a revision change preserved the original cache entry. |
+| Tenant isolation and membership | A deliberately misplaced entry was replaced with the correct tenant's statistics. A revoked member received 404 on the next dashboard request while the cached aggregates remained present. The existing demotion and removal checks also verified authorization against PostgreSQL. |
+| Shared rate budget | HTTP requests and a separately constructed limiter consumed the same Redis counter. The eleventh attempt returned 429 with Retry-After, and the counter retained its one-minute expiry. |
+| Frontend and browser | All 15 Vitest tests passed. TypeScript and the Vite production build passed. Both Playwright tests passed in Edge against isolated Compose, including dashboard counts before and after deleting a project. |
+| Development stack | Docker Compose rebuilt the images and started all four services. Both direct and proxied health returned UP. The disposable browser-test stack and volume were removed. |
+
+The first outage login fixture used MockMvc's default loopback address. An earlier test had deliberately exhausted that address's registration budget, so registration correctly returned 429 before the outage check. The fixture now has its own test IP. Production limits and the original 429 assertions are unchanged.
+
+Verification commands were `./mvnw.cmd -B -ntp clean verify` from backend/, `npm --prefix frontend test`, `npm --prefix frontend run build`, `docker compose up --build -d --wait` and `npm --prefix frontend run e2e` with Edge pointed at the isolated stack on port 13007.
+
+The final clean Maven build passed 7 unit and 57 integration tests with zero failures, errors or skips. Flyway applied and validated all three migrations. With the real Redis process stopped, login succeeded and an authenticated member created a task and loaded the updated dashboard. The fallback returned 429 after ten attempts. After restart the dashboard replaced a replayed stale entry, the exhausted budget remained enforced, and a fresh IP wrote a Redis counter.
+
+Phase 7 is complete and awaits review before Phase 8.

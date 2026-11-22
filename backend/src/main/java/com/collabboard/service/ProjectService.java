@@ -18,7 +18,10 @@ public class ProjectService {
     private final ProjectRepository projects;
     private final OrgAccessService access;
 
-    public ProjectService(ProjectRepository projects, OrgAccessService access) {
+    private final DashboardService dashboard;
+
+    public ProjectService(DashboardService dashboard, ProjectRepository projects, OrgAccessService access) {
+        this.dashboard = dashboard;
         this.projects = projects;
         this.access = access;
     }
@@ -52,7 +55,11 @@ public class ProjectService {
         return persist(project);
     }
 
-    public void delete(UUID actor, UUID id) { projects.delete(load(actor, id, true)); }
+    public void delete(UUID actor, UUID id) {
+        var project = load(actor, id, true);
+        projects.delete(project);
+        dashboard.changed(project.getOrganization().getId());
+    }
 
     private Project load(UUID actor, UUID id, boolean write) {
         UUID org = access.resourceContext("projects", id, actor).organizationId();
@@ -61,7 +68,11 @@ public class ProjectService {
     }
 
     private ProjectView persist(Project project) {
-        try { return ProjectView.from(projects.saveAndFlush(project)); }
+        try {
+            var result = ProjectView.from(projects.saveAndFlush(project));
+            dashboard.changed(result.organizationId());
+            return result;
+        }
         catch (DataIntegrityViolationException ex) {
             if (ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException violation
                     && "uq_projects_org_name".equals(violation.getConstraintName()))

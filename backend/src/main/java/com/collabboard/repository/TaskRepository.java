@@ -8,6 +8,7 @@ import org.springframework.data.repository.Repository;
 import java.util.*;
 
 public interface TaskRepository extends Repository<Task, UUID> {
+    List<Task> findByOrganization_IdAndAssignedTo_IdOrderByDueDateAscIdAsc(UUID org, UUID actor);
     Task save(Task entity);
     Task saveAndFlush(Task entity);
     void delete(Task entity);

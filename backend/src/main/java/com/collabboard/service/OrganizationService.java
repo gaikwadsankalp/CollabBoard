@@ -20,8 +20,11 @@ public class OrganizationService {
     private final OrganizationRepository orgs;
     private final UserRepository users;
 
-    public OrganizationService(OrgAccessService access, OrganizationMemberRepository members,
+    private final DashboardService dashboard;
+
+    public OrganizationService(DashboardService dashboard, OrgAccessService access, OrganizationMemberRepository members,
                                OrganizationRepository orgs, UserRepository users) {
+        this.dashboard = dashboard;
         this.access = access; this.members = members; this.orgs = orgs; this.users = users;
     }
 
@@ -56,6 +59,7 @@ public class OrganizationService {
     public void delete(UUID org, UUID actor) {
         var caller = access.lockMember(org, actor);
         access.requireRole(caller, DELETE_ORG, null, false);
+        dashboard.changed(org);
         orgs.delete(caller.getOrganization());
     }
 
@@ -85,6 +89,7 @@ public class OrganizationService {
         if (caller.getId().equals(member) && target.getRole() == Role.OWNER) throw ownerConflict();
         access.requireRole(caller, REMOVE, target.getRole(), caller.getId().equals(member));
         members.delete(target);
+        dashboard.changed(org);
         LOG.info("membership_removed org={} member={}", org, member);
     }
 

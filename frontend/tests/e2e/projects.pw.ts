@@ -87,6 +87,11 @@ test('project and task lifecycle persist through the UI and a foreign account ca
   await page.getByLabel('Search title').fill('not present')
   await expect(page.getByText('No matching tasks.')).toBeVisible()
 
+  await page.getByRole('link', { name: 'Overview' }).click()
+  const overview = page.getByRole('region', { name: 'Task overview' })
+  await expect(overview.locator('div').filter({ has: page.getByText('In progress', { exact: true }) }).locator('dd')).toHaveText('2')
+  await expect(overview.getByText('No tasks assigned to you.')).toBeVisible()
+  await page.getByRole('link', { name: /Design research/ }).click()
   const foreign = await browser.newContext({ baseURL })
   try {
     const outsider = await foreign.newPage()
@@ -100,4 +105,6 @@ test('project and task lifecycle persist through the UI and a foreign account ca
   await page.getByRole('button', { name: 'Delete project' }).click()
   await expect(page.getByText('Project deleted.')).toBeVisible()
   await expect(page.getByText('No projects on this page.')).toBeVisible()
+  await page.getByRole('link', { name: 'Overview' }).click()
+  await expect(overview.locator('div').filter({ has: page.getByText('In progress', { exact: true }) }).locator('dd')).toHaveText('0')
 })

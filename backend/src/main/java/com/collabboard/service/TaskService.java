@@ -23,7 +23,10 @@ public class TaskService {
     private final OrganizationMemberRepository members;
     private final OrgAccessService access;
 
-    public TaskService(TaskRepository tasks, ProjectRepository projects, OrganizationMemberRepository members, OrgAccessService access) {
+    private final DashboardService dashboard;
+
+    public TaskService(DashboardService dashboard, TaskRepository tasks, ProjectRepository projects, OrganizationMemberRepository members, OrgAccessService access) {
+        this.dashboard = dashboard;
         this.tasks = tasks;
         this.projects = projects;
         this.members = members;
@@ -64,7 +67,13 @@ public class TaskService {
         task.setPriority(input.priority() == null ? Priority.MEDIUM : input.priority());
         task.setAssignedTo(assignee(org, input.assigneeId()));
         append(task, input.status() == null ? TaskStatus.TODO : input.status());
-        return TaskView.from(tasks.saveAndFlush(task));
+        return save(task);
+    }
+
+    private TaskView save(Task task) {
+        var result = TaskView.from(tasks.saveAndFlush(task));
+        dashboard.changed(result.organizationId());
+        return result;
     }
 
     private User assignee(UUID org, UUID id) {
@@ -125,7 +134,7 @@ public class TaskService {
             throw invalid("Invalid task field value.");
         }
         task.markEdited();
-        return TaskView.from(tasks.saveAndFlush(task));
+        return save(task);
     }
 
     private void checkVersion(Task task, PatchFields input) {
@@ -147,8 +156,12 @@ public class TaskService {
         catch (IllegalArgumentException ex) { throw invalid("Invalid task status."); }
         task.setPosition(position.doubleValue());
         task.markEdited();
-        return TaskView.from(tasks.saveAndFlush(task));
+        return save(task);
     }
 
-    public void delete(UUID actor, UUID id) { tasks.delete(writable(actor, id, Permissions.Action.DELETE_TASK)); }
+    public void delete(UUID actor, UUID id) {
+        var task = writable(actor, id, Permissions.Action.DELETE_TASK);
+        tasks.delete(task);
+        dashboard.changed(task.getOrganization().getId());
+    }
 }
