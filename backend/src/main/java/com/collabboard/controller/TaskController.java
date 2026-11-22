@@ -43,7 +43,20 @@ public class TaskController {
 
     @PatchMapping("/tasks/{id}")
     public TaskView update(@AuthenticationPrincipal UUID actor, @PathVariable UUID id, @RequestBody JsonNode patch) {
-        return tasks.update(actor, id, new PatchFields(patch));
+        return versioned(actor, id, () -> tasks.update(actor, id, new PatchFields(patch)));
+    }
+
+    @PostMapping("/tasks/{id}/move")
+    public TaskView move(@AuthenticationPrincipal UUID actor, @PathVariable UUID id, @RequestBody JsonNode input) {
+        return versioned(actor, id, () -> tasks.move(actor, id, new PatchFields(input)));
+    }
+
+    private TaskView versioned(UUID actor, UUID id, java.util.function.Supplier<TaskView> write) {
+        try { return write.get(); }
+        catch (org.springframework.orm.ObjectOptimisticLockingFailureException conflict) {
+            // The failed transaction has rolled back. Recheck membership and read committed data.
+            throw new com.collabboard.exception.StaleTask(tasks.get(actor, id));
+        }
     }
 
     @DeleteMapping("/tasks/{id}")

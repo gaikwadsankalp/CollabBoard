@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { api } from './auth'
-import type { Project, Page, Task, TaskInput, Board, Filters } from '../types/project'
+import type { Project, Page, Task, TaskInput, Status, Board, Filters } from '../types/project'
 
 const projectPath = (id: string) => '/projects/' + encodeURIComponent(id)
 const orgProjects = (id: string) => '/organizations/' + encodeURIComponent(id) + '/projects'
@@ -18,8 +18,15 @@ export const projects = {
     return (await api.get<Page<Task>>(projectPath(id) + '/tasks', { params })).data
   },
   newTask: async (id: string, input: TaskInput) => (await api.post<Task>(projectPath(id) + '/tasks', input)).data,
-  editTask: async (id: string, input: TaskInput) => (await api.patch<Task>('/tasks/' + id, input)).data,
+  task: async (id: string) => (await api.get<Task>('/tasks/' + id)).data,
+  moveTask: async (id: string, status: Status, position: number, version: number) =>
+    (await api.post<Task>('/tasks/' + id + '/move', { status, position, version })).data,
+  editTask: async (id: string, input: Partial<TaskInput> & { version: number }) => (await api.patch<Task>('/tasks/' + id, input)).data,
   deleteTask: (id: string) => api.delete('/tasks/' + id),
+}
+export function conflictingTask(error: unknown): Task | undefined {
+  if (axios.isAxiosError(error) && error.response?.status === 409 && error.response.data?.code === 'STALE_VERSION')
+    return error.response.data.currentTask
 }
 export function projectError(error: unknown) {
   if (!axios.isAxiosError(error)) return 'Unable to complete the request. Please try again.'

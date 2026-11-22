@@ -1,3 +1,4 @@
+import { TaskBoard } from '../components/TaskBoard'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -63,14 +64,14 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
   }
   function card(t: Task) {
     const assignee = members.data?.find(m => m.userId === t.assigneeId)
-    return <li className="task-card" key={t.id}><strong>{t.title}</strong>
+    return <><strong>{t.title}</strong>
       {t.description && <p>{t.description}</p>}
       <p>{t.priority} · {t.assigneeId ? assignee?.name ?? 'Assigned' : 'Unassigned'}{t.dueDate && ' · ' + t.dueDate}</p>
       {list && <p>{columnNames[t.status]}</p>}
       <div className="actions">{(manager || t.createdBy === userId || t.assigneeId === userId) &&
         <button className="secondary" disabled={!members.data || busy} onClick={() => setForm({ status: t.status, task: t })}>Edit task</button>}
         {(manager || t.createdBy === userId) && <button className="secondary" disabled={busy} onClick={() => remove(t)}>Delete task</button>}</div>
-    </li>
+    </>
   }
   function filter(key: keyof Filters, value: string) { setPage(0); setFilters(old => ({ ...old, [key]: value })) }
   return <section className="project-detail">
@@ -93,14 +94,14 @@ function Board({ org, project, userId }: { org: Organization; project: Project; 
         <label>Sort tasks<select value={filters.sort} onChange={e => filter('sort', e.target.value)}><option value="createdAt,desc">Newest first</option>
           <option value="title,asc">Title A–Z</option><option value="dueDate,asc">Due date</option></select></label></div>
       {tasks.isPending ? <p role="status">Loading tasks…</p> : tasks.isError ? <p role="alert">{projectError(tasks.error)}</p> :
-        <>{tasks.data.content.length ? <ul>{tasks.data.content.map(card)}</ul> : <p>No matching tasks.</p>}
+        <>{tasks.data.content.length ? <ul>{tasks.data.content.map(t => <li className="task-card" key={t.id}>{card(t)}</li>)}</ul> : <p>No matching tasks.</p>}
           <Pager page={page} pages={tasks.data.totalPages} change={setPage} /></>}
     </> : board.isPending ? <p role="status">Loading board…</p> : board.isError ? <p role="alert">{projectError(board.error)}</p> :
-      <div className="kanban">{statuses.map(s => <section key={s}><h3>{columnNames[s]} ({board.data[s].totalElements})</h3>
-        <button className="secondary" disabled={!members.data} onClick={() => setForm({ status: s })}>Add task</button>
-        {board.data[s].content.length ? <ul>{board.data[s].content.map(card)}</ul> : <p>No tasks.</p>}
-        {board.data[s].totalPages > 1 && <button onClick={() => { setList(true); filter('status', s) }}>View all in column</button>}
-      </section>)}</div>}
+      <TaskBoard board={board.data} card={card} canMove={t => !busy && (manager || t.createdBy === userId || t.assigneeId === userId)}
+        add={members.data ? status => setForm({ status }) : undefined} showAll={s => { setList(true); filter('status', s) }}
+        reload={async () => { await Promise.all([client.invalidateQueries({ queryKey: ['board', id] }),
+          client.invalidateQueries({ queryKey: ['tasks', id] })]) }}
+        report={(text, failed) => { setError(failed ? text : ''); setMessage(failed ? '' : text) }} />}
     {form && members.data && <TaskForm project={id} task={form.task} status={form.status} members={members.data}
       close={() => setForm(null)} saved={() => changed(form.task ? 'Task updated.' : 'Task created.')} />}
     {editing && <ProjectForm org={org.id} project={project} close={() => setEditing(false)} saved={updated => {

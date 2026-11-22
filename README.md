@@ -103,13 +103,20 @@ Open an organization's overview or choose **Projects** in its sidebar. OWNERs an
 | /api/projects/{projectId} | GET, PATCH or DELETE a project |
 | /api/projects/{projectId}/tasks | GET a filtered page or POST a task |
 | /api/tasks/{taskId} | GET, PATCH or DELETE a task |
+| /api/tasks/{taskId}/move | POST status, numeric position and the observed task version |
 | /api/projects/{projectId}/board | GET four status columns in position order |
 
 Project names must be nonblank and at most 100 characters. Names are case-insensitively unique within the organization. A duplicate returns 409 with PROJECT_NAME_EXISTS. Partial updates preserve omitted fields. A description, due date or assignee can be cleared with JSON null. The project and organization of an existing task are immutable in this API. Project deletion also deletes the project's tasks, comments and history.
 
 Both list endpoints accept page (zero-based), size (1–100, default 20) and sort (default createdAt,desc). Results include content, page, size, totalElements and totalPages. Project sort fields are name, createdAt and updatedAt. Task sort fields are title, status, priority, dueDate, createdAt, updatedAt and position. Each sort accepts asc or desc and uses the UUID to break ties. Task filters are status, priority, assigneeId and q (case-insensitive literal title search).
 
-The browser suite now covers both invitations and project/task management. Run it against a disposable stack as described above. Drag-and-drop, the move endpoint and the client version-conflict workflow are scheduled for Phase 6.
+### Concurrent edits and board moves
+
+Task reads include a numeric `version`. Send that version with every task PATCH or move. A successful write returns the updated task and increments its version. A stale write returns HTTP 409 with `code: "STALE_VERSION"` and the authorized task in `currentTask`. A missing or invalid version returns 400.
+
+The editor shows your draft alongside the server values. **Use theirs** fetches the latest task into the form. **Keep mine** retries only the fields you changed against the displayed server version. A further change prompts for another decision.
+
+Drag a card by its **Move** handle, or focus the handle, press Space, use the arrow keys and press Space to drop. Escape cancels. The board previews a drop immediately and reloads after the request. A stale drop restores the server order and explains the conflict. The browser suite exercises these moves on a disposable Compose stack.
 
 ## PostgreSQL schema
 

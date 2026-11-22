@@ -22,6 +22,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         LOG.warn("request_denied code={} status={}", error.code, error.status.value());
         ProblemDetail body = ProblemDetail.forStatusAndDetail(error.status, error.getMessage());
         body.setProperty("code", error.code);
+        if (error instanceof StaleTask stale) body.setProperty("currentTask", stale.currentTask);
         return body;
     }
 

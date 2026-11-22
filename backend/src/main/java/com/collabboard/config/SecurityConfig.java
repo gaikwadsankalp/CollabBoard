@@ -79,7 +79,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
-                        .requestMatchers("/api/projects/*", "/api/projects/*/tasks", "/api/projects/*/board", "/api/tasks/*").authenticated()
+                        .requestMatchers("/api/projects/*", "/api/projects/*/tasks", "/api/projects/*/board", "/api/tasks/*", "/api/tasks/*/move").authenticated()
                         .requestMatchers("/api/organizations", "/api/organizations/**", "/api/invitations/accept").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me").authenticated().anyRequest().denyAll())
                 .addFilterBefore(new OrgContextFilter(orgAccess, errors), org.springframework.security.web.access.intercept.AuthorizationFilter.class)

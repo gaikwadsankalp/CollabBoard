@@ -163,19 +163,121 @@ class ProjectTasksIT extends DatabaseIntegrationTest {
         String task=task(author,p,Map.of("title","Plan","assigneeId",assigned));
         send(unrelated,get(task),null).andExpect(status().isOk());
         send(unrelated,patch(task),Map.of("title","Denied")).andExpect(status().isForbidden());
-        send(assigned,patch(task),Map.of("title","Assigned edit","status","IN_REVIEW")).andExpect(status().isOk());
+        send(assigned,patch(task),Map.of("title","Assigned edit","status","IN_REVIEW","version",0)).andExpect(status().isOk());
         send(assigned,delete(task),null).andExpect(status().isForbidden());
-        send(author,patch(task),Map.of("assigneeId",other.owner,"title","Roll back")).andExpect(status().isBadRequest());
+        send(author,patch(task),Map.of("assigneeId",other.owner,"title","Roll back","version",1)).andExpect(status().isBadRequest());
         send(author,get(task),null).andExpect(jsonPath("$.title").value("Assigned edit"));
-        send(admin,patch(task),Map.of("dueDate","2026-12-12","priority","URGENT")).andExpect(status().isOk());
-        send(author,patch(task),Collections.singletonMap("assigneeId",null)).andExpect(status().isOk()).andExpect(jsonPath("$.assigneeId").isEmpty());
+        send(admin,patch(task),Map.of("dueDate","2026-12-12","priority","URGENT","version",1)).andExpect(status().isOk());
+        var unassign = mapper.createObjectNode().putNull("assigneeId").put("version",2);
+        send(author,patch(task),unassign).andExpect(status().isOk()).andExpect(jsonPath("$.assigneeId").isEmpty());
         send(other.owner,get(p+"/board"),null).andExpect(status().isNotFound());
         send(other.owner,post(p+"/tasks"),Map.of("title","Forbidden")).andExpect(status().isNotFound());
         send(other.owner,delete(task),null).andExpect(status().isNotFound());
         send(author,patch(task),Map.of("projectId",UUID.randomUUID())).andExpect(status().isBadRequest());
-        send(author,patch(task),Map.of("status","INVALID")).andExpect(status().isBadRequest());
+        send(author,patch(task),Map.of("status","INVALID","version",3)).andExpect(status().isBadRequest());
         send(admin,post(p+"/tasks"),Map.of("title","  ")).andExpect(status().isBadRequest());
         send(author,delete(task),null).andExpect(status().isNoContent());
+    }
+
+    private List<MvcResult> race(Callable<ResultActions> first, Callable<ResultActions> second,
+                                 Runnable afterStart) throws Exception {
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var responses = new ArrayList<Future<MvcResult>>();
+            for (var request : List.of(first, second)) {
+                responses.add(pool.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) throw new TimeoutException();
+                    return request.call().andReturn();
+                }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            afterStart.run();
+            return List.of(responses.get(0).get(15, TimeUnit.SECONDS), responses.get(1).get(15, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test void concurrentEditorsGetOneWinnerAndItsCommittedState() throws Exception {
+        var team = team();
+        var admin = join(team, Role.ADMIN);
+        var project = project(team, "Concurrency");
+        var path = task(team.owner, project, Map.of("title", "Initial"));
+        List<MvcResult> results;
+        // Hold the target row until both HTTP workers are executing their conditional UPDATE.
+        // This forces a Hibernate flush collision even on a single-core test runner.
+        try (var blocker = Objects.requireNonNull(db.getDataSource()).getConnection()) {
+            blocker.setAutoCommit(false);
+            try (var lock = blocker.prepareStatement("select id from tasks where id=? for update")) {
+                lock.setObject(1, UUID.fromString(path.substring("/api/tasks/".length())));
+                lock.executeQuery().close();
+            }
+            results = race(() -> send(admin, patch(path), Map.of("title", "Admin edit", "version", 0)),
+                    () -> send(team.owner, patch(path), Map.of("title", "Owner edit", "version", 0)), () -> {
+                        try {
+                            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(8)).until(() ->
+                                db.queryForObject("select count(*) from pg_stat_activity where wait_event_type='Lock' and query ilike 'update tasks %'",
+                                        Integer.class) == 2);
+                        } finally {
+                            try { blocker.rollback(); }
+                            catch (java.sql.SQLException ex) { throw new IllegalStateException(ex); }
+                        }
+                    });
+        }
+        assertThat(results).extracting(r -> r.getResponse().getStatus()).containsExactlyInAnyOrder(200,409);
+        var stored = body(send(admin, get(path), null), 200);
+        assertThat(stored.path("version").asInt()).isOne();
+        for (int i = 0; i < results.size(); i++) {
+            var response = results.get(i).getResponse();
+            var json = mapper.readTree(response.getContentAsByteArray());
+            if (response.getStatus() == 200) {
+                assertThat(json.path("title").asText()).isEqualTo(i == 0 ? "Admin edit" : "Owner edit");
+                assertThat(json).isEqualTo(stored);
+            } else {
+                assertThat(json.path("code").asText()).isEqualTo("STALE_VERSION");
+                assertThat(json.path("currentTask")).isEqualTo(stored);
+            }
+        }
+        assertThat(db.queryForObject("select title from tasks where id=?", String.class,
+                UUID.fromString(stored.path("id").asText()))).isEqualTo(stored.path("title").asText());
+        var other = task(admin, project, Map.of("title","Independent"));
+        var separate = race(() -> send(admin, patch(path), Map.of("title","Next", "version",1)),
+                () -> send(team.owner, patch(other), Map.of("title","Independent edit","version",0)), () -> {});
+        assertThat(separate).extracting(r -> r.getResponse().getStatus()).containsExactly(200,200);
+        send(admin,get(path),null).andExpect(jsonPath("$.version").value(2));
+        send(admin,get(other),null).andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test void movesValidateVersionAndPositionAndShareEditConflictContract() throws Exception {
+        var team = team();
+        var path = task(team.owner, project(team,"Moves"), Map.of("title","Task"));
+        String move = path + "/move";
+        send(team.owner,patch(path),Map.of("title","Unversioned")).andExpect(status().isBadRequest());
+        for (Object version : List.of("0", -1, 1.5)) {
+            send(team.owner,patch(path),Map.of("title","Invalid","version",version)).andExpect(status().isBadRequest());
+        }
+        send(team.owner,post(move),Map.of("status","DONE","position",1)).andExpect(status().isBadRequest());
+        send(team.owner,post(move),Map.of("status","DONE","position","NaN","version",0)).andExpect(status().isBadRequest());
+        var input = Map.of("status","DONE","position",0.5,"version",0);
+        send(join(team, Role.MEMBER),post(move),input).andExpect(status().isForbidden());
+        send(team().owner,post(move),input).andExpect(status().isNotFound());
+        send(team.owner,post(move),input).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.status").value("DONE")).andExpect(jsonPath("$.position").value(0.5));
+        send(team.owner,post(move),input).andExpect(status().isConflict()).andExpect(jsonPath("$.currentTask.version").value(1));
+        send(team.owner,patch(path),Map.of("title","Old","version",0)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.currentTask.status").value("DONE"));
+        send(team.owner,patch(path),Map.of("title","Task","version",1)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+    }
+
+    @Test void databaseUnassignmentInvalidatesAnOpenEditor() throws Exception {
+        var team = team();
+        var member = join(team, Role.MEMBER);
+        var path = task(team.owner, project(team,"Membership"), Map.of("title","Assigned","assigneeId",member));
+        db.update("delete from organization_members where organization_id=? and user_id=?",team.id,member);
+        send(team.owner,patch(path),Map.of("title","Stale","version",0)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.currentTask.assigneeId").isEmpty()).andExpect(jsonPath("$.currentTask.version").value(1));
     }
 
     @Test void boardAndTaskQueriesAreOrderedBoundedAndScoped() throws Exception {

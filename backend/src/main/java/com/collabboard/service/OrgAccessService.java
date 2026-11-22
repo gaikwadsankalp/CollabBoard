@@ -56,6 +56,11 @@ public class OrgAccessService {
         return requireMember(org, actor);
     }
 
+    public OrganizationMember memberForTaskWrite(UUID org, UUID actor) {
+        orgs.shareForTaskWrite(org).orElseThrow(OrgAccessService::missing);
+        return requireMember(org, actor);
+    }
+
     public void requireRole(OrganizationMember caller, Permissions.Action action, Role target, boolean self) {
         if (!Permissions.allows(caller.getRole(), action, target, self, false)) throw AuthProblem.forbidden();
     }

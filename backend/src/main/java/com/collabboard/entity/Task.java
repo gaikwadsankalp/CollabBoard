@@ -157,6 +157,9 @@ public class Task {
         this.position = position;
     }
 
+    /** An accepted no-op edit must also claim the observed version. */
+    public void markEdited() { updatedAt = Instant.now(); }
+
     public Long getVersion() {
         return version;
     }

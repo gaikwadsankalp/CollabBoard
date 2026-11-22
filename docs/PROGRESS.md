@@ -165,3 +165,25 @@ The workspace includes an organization overview, project list, project forms and
 | Development Compose stack | All four services running. Direct backend health and frontend-proxied API health both returned UP. |
 
 Phase 5 is complete. Phase 6 awaits approval.
+
+## Phase 6 — 22 November 2026
+
+Phase 6 started from a clean master at 4f35ef3. PowerShell reported Temurin 21.0.12.1, Maven wrapper 3.10.1, Node 24.14.0, npm 11.9.0, Docker 29.8.1, Compose 5.5.1 and Git 2.54.0.windows.1.
+
+Task PATCH and move requests now require the client's observed version. PostgreSQL and Hibernate enforce the conditional update. Each successful write returns its incremented version. Both a stale request and a collision during flush return 409 with STALE_VERSION and the committed task after a fresh authorization check. Flyway V2 also advances the version when PostgreSQL clears an assignee during membership removal.
+
+The editor compares the draft with the current task. Keep mine resubmits only the user's changed fields, and Use theirs fetches a fresh editable copy. The board supports pointer and keyboard moves, immediate previews, rollback and refetch. Board positions use double precision. If adjacent positions have no representable midpoint, the board asks the user to choose another spot.
+
+| Verification | Observed result |
+| --- | --- |
+| Backend Maven clean verify | 7 unit tests and 53 integration tests passed with zero skips. PostgreSQL 16 and Redis 7 ran under Testcontainers. Flyway applied and validated V1 and V2. |
+| Competing edits | Two authenticated users submitted different edits from version 0. The test held the task row until PostgreSQL showed both UPDATE statements waiting. On release, one request returned 200 and the other 409. The success, conflict payload and stored winner agreed. Concurrent writes to two separate tasks both returned 200. |
+| Stale and invalid moves | Tests checked status and position persistence, the shared edit/move version, malformed inputs, role and tenant checks, a no-op edit and automatic unassignment. |
+| Frontend | All 15 Vitest tests passed. The conflict tests cover retaining edits, a second conflict during retry, and fetching newer values without writing. TypeScript and Vite production build passed. The image executed npm ci using the updated lockfile. |
+| Development stack | Docker Compose rebuilt the images and started all four services. Both the backend health endpoint and the frontend proxy returned UP. |
+
+An integration test exposed an automatic flush before the status-position query. Looking up the destination position before mutating the task fixed the extra revision. The conflict component tests supply the native dialog opening operation missing in jsdom. The browser tests use Edge's native dialogs.
+
+Both Playwright tests passed against the isolated Compose stack using Edge. A second editor made a task stale before a drag. The board rejected the move, restored the current task and then accepted a fresh move. Cross-column pointer moves, keyboard moves and within-column reordering persisted. The invitation flow and cross-tenant project checks also passed.
+
+Phase 6 is complete and ready for local review. Phase 7 awaits approval.

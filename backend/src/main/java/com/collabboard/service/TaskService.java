@@ -73,8 +73,9 @@ public class TaskService {
     }
 
     private void append(Task task, TaskStatus status) {
+        double position = tasks.lastPosition(task.getOrganization().getId(),task.getProject().getId(),status) + 1;
         task.setStatus(status);
-        task.setPosition(tasks.lastPosition(task.getOrganization().getId(),task.getProject().getId(),status) + 1);
+        task.setPosition(position);
     }
 
     @Transactional(readOnly=true)
@@ -85,7 +86,7 @@ public class TaskService {
 
     private Task writable(UUID actor, UUID id, Permissions.Action action) {
         UUID org = access.resourceContext("tasks", id, actor).organizationId();
-        var caller = access.lockMember(org, actor);
+        var caller = action == Permissions.Action.DELETE_TASK ? access.lockMember(org, actor) : access.memberForTaskWrite(org, actor);
         var task = tasks.findByIdAndOrganization_Id(id, org).orElseThrow(OrgAccessService::missing);
         boolean created = actor.equals(task.getCreatedBy().getId());
         boolean assigned = task.getAssignedTo() != null && actor.equals(task.getAssignedTo().getId());
@@ -95,7 +96,15 @@ public class TaskService {
 
     public TaskView update(UUID actor, UUID id, PatchFields patch) {
         var task = writable(actor, id, Permissions.Action.EDIT_TASK);
-        patch.validate(Set.of("title", "description", "status", "priority", "dueDate", "assigneeId"));
+        patch.validate(Set.of("title", "description", "status", "priority", "dueDate", "assigneeId", "version"));
+        if (patch.body().size() < 2) throw invalid("Supply a task field to update.");
+        checkVersion(task, patch);
+        try {
+            if (patch.has("status")) {
+                var status = TaskStatus.valueOf(patch.text("status", false));
+                if (status != task.getStatus()) append(task, status);
+            }
+        } catch (IllegalArgumentException ex) { throw invalid("Invalid task status."); }
         if (patch.has("title")) task.setTitle(patch.requiredText("title", 200));
         if (patch.has("description")) {
             String description = patch.text("description", true);
@@ -104,10 +113,6 @@ public class TaskService {
         }
         try {
             if (patch.has("priority")) task.setPriority(Priority.valueOf(patch.text("priority", false)));
-            if (patch.has("status")) {
-                var status = TaskStatus.valueOf(patch.text("status", false));
-                if (status != task.getStatus()) append(task, status);
-            }
             if (patch.has("dueDate")) {
                 String date = patch.text("dueDate", true);
                 task.setDueDate(date == null ? null : LocalDate.parse(date));
@@ -119,6 +124,29 @@ public class TaskService {
         } catch (IllegalArgumentException | DateTimeParseException ex) {
             throw invalid("Invalid task field value.");
         }
+        task.markEdited();
+        return TaskView.from(tasks.saveAndFlush(task));
+    }
+
+    private void checkVersion(Task task, PatchFields input) {
+        var version = input.body().path("version");
+        if (!version.isIntegralNumber() || !version.canConvertToLong() || version.longValue() < 0)
+            throw invalid("Supply a nonnegative integer version.");
+        if (task.getVersion() != version.longValue())
+            throw new org.springframework.orm.ObjectOptimisticLockingFailureException(Task.class, task.getId());
+    }
+
+    public TaskView move(UUID actor, UUID id, PatchFields input) {
+        var task = writable(actor, id, Permissions.Action.EDIT_TASK);
+        input.validate(Set.of("status", "position", "version"));
+        var position = input.body().path("position");
+        if (!position.isNumber() || !Double.isFinite(position.doubleValue()) || !input.has("status"))
+            throw invalid("Supply a status and a finite position.");
+        checkVersion(task, input);
+        try { task.setStatus(TaskStatus.valueOf(input.text("status", false))); }
+        catch (IllegalArgumentException ex) { throw invalid("Invalid task status."); }
+        task.setPosition(position.doubleValue());
+        task.markEdited();
         return TaskView.from(tasks.saveAndFlush(task));
     }
 
