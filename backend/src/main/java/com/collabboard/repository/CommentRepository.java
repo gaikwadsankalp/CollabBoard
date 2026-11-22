@@ -10,4 +10,11 @@ public interface CommentRepository extends Repository<Comment, UUID> {
     Comment save(Comment entity);
 
     Optional<Comment> findByIdAndTask_Organization_Id(UUID id, UUID organizationId);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select new com.collabboard.security.OrgContext(m.organization.id, m.role)
+            from OrganizationMember m, Comment c
+            where c.id=:id and c.task.organization.id=m.organization.id and m.user.id=:actor
+            """)
+    Optional<com.collabboard.security.OrgContext> contextForMember(UUID id, UUID actor);
 }

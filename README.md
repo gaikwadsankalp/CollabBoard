@@ -1,6 +1,6 @@
 # CollabBoard
 
-CollabBoard is a multi-tenant project collaboration application in development. The four-service stack includes a Java 21 / Spring Boot API and a React / TypeScript frontend. Users can register, sign in, reload a session and sign out. The protected home page displays the current user and service health. Organization and board workflows belong to later phases.
+CollabBoard is a multi-tenant project collaboration application in development. The four-service stack includes a Java 21 / Spring Boot API and a React / TypeScript frontend. Users can register, sign in, reload a session and sign out. The protected home page displays the current user and service health. Users can create and switch organizations, manage members and accept invitations. Project and board features are scheduled for later phases.
 
 ## Run with Docker Desktop
 
@@ -70,6 +70,28 @@ Refresh and logout require the X-XSRF-TOKEN header matching the readable XSRF-TO
 Reusing a rotated token revokes its entire family. Simultaneous refreshes in different tabs can require a new login. Axios shares one in-flight refresh within a tab. Logout ends refresh capability and clears client state. An already-issued access JWT expires at its signed deadline.
 
 Phase 3 limits registration, login and refresh in backend memory. Each endpoint allows ten attempts per minute per IP, with a separate account/email budget when available. Counters reset on backend restart. Redis-backed counters are planned for Phase 7. The local Compose backend port is loopback-only. Keep backend access behind a trusted proxy when deploying, since the server consumes forwarded headers.
+
+## Organizations and invitations
+
+Create an organization from the workspace sidebar. Its creator becomes the OWNER in the same transaction. The switcher lists your memberships. Settings shows the current roster and the actions available to your role.
+
+| Role | Organization settings |
+| --- | --- |
+| OWNER | Rename or delete the organization, transfer ownership, change roles, remove members, invite ADMINs or MEMBERs, and revoke pending invitations. Transfer ownership before leaving. |
+| ADMIN | Invite and remove MEMBERs, revoke pending invitations, or leave. |
+| MEMBER | View the organization and members, or leave. |
+
+Inviting generates a copyable link valid for seven days. The raw token appears only at creation. A new user can follow the link, register with the invited email and return to the invitation to accept. A valid pending invite blocks a duplicate. After expiry, creating a replacement revokes the expired row. Every organization must still have exactly one owner after a transfer.
+
+The organization and member endpoints live under /api/organizations. Role changes, including transfer, use PATCH /api/organizations/{orgId}/members/{memberId}. Invitation creation, listing and revocation are under /api/organizations/{orgId}/invitations. POST /api/invitations/accept takes the token and the signed-in identity. A foreign or missing resource returns 404. A member who lacks permission for an action in their organization receives 403.
+
+To run the two-user invitation browser test, point E2E_BASE_URL at a disposable running stack. The test creates accounts and an organization. This PowerShell example uses installed Microsoft Edge.
+
+```powershell
+$env:E2E_BASE_URL = 'http://localhost:3000'
+$env:PLAYWRIGHT_CHANNEL = 'msedge'
+npm --prefix frontend run e2e
+```
 
 ## PostgreSQL schema
 

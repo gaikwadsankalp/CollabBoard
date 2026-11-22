@@ -85,7 +85,8 @@ class AuthenticationIT extends DatabaseIntegrationTest {
         assertThat(signed.csrf.getPath()).isEqualTo("/");
         var login = send(form("login", email.toUpperCase(Locale.ROOT), PASSWORD)).andExpect(status().isOk()).andReturn();
         var current = session(login, null);
-        send(get("/api/me").header("Authorization", "Bearer " + current.jwt)).andExpect(status().isOk())
+        send(get("/api/me").cookie(current.csrf).header("Authorization", "Bearer " + current.jwt)).andExpect(status().isOk())
+                .andExpect(cookie().doesNotExist("XSRF-TOKEN"))
                 .andExpect(jsonPath("$.email").value(email)).andExpect(jsonPath("$.passwordHash").doesNotExist());
         var claims = Jwts.parser().verifyWith(key()).build().parseSignedClaims(current.jwt).getPayload();
         assertThat(claims.getExpiration().getTime() - claims.getIssuedAt().getTime()).isEqualTo(900000);

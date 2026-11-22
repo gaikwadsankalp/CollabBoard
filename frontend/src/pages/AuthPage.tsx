@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import axios from 'axios'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { signIn } from '../api/auth'
 
 export function AuthPage({ register, signedIn }: { register: boolean; signedIn: boolean }) {
+  const { state } = useLocation()
+  const invite = typeof state?.invite === 'string' && /^[\w-]{43}$/.test(state.invite) ? state.invite : null
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  if (signedIn) return <Navigate to="/" replace />
+  if (signedIn) return <Navigate to={invite ? '/invite/accept?token=' + invite : '/'} replace />
   const title = register ? 'Create an account' : 'Sign in'
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -43,7 +45,7 @@ export function AuthPage({ register, signedIn }: { register: boolean; signedIn: 
       {error && <p role="alert" className="text-red-800">{error}</p>}
       <button disabled={busy}>{busy ? 'Please wait…' : title}</button>
     </form>
-    <Link className="mt-6 inline-block text-emerald-800 underline" to={register ? '/login' : '/register'}>
+    <Link state={invite ? { invite } : null} className="mt-6 inline-block text-emerald-800 underline" to={register ? '/login' : '/register'}>
       {register ? 'Sign in to an existing account' : 'Create an account'}
     </Link>
   </main>

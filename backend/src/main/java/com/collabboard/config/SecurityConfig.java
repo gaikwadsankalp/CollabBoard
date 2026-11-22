@@ -39,7 +39,7 @@ public class SecurityConfig {
     }
 
     @Bean SecurityFilterChain chain(HttpSecurity http, AuthSettings settings, CookieCsrfTokenRepository csrfCookies,
-                                    JwtService jwt, AuthRateLimiter limiter, GlobalExceptionHandler errors) throws Exception {
+                                    com.collabboard.service.OrgAccessService orgAccess, JwtService jwt, AuthRateLimiter limiter, GlobalExceptionHandler errors) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         RequestMatcher refresh = paths.matcher(HttpMethod.POST, "/api/auth/refresh");
         RequestMatcher logout = paths.matcher(HttpMethod.POST, "/api/auth/logout");
@@ -51,7 +51,7 @@ public class SecurityConfig {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(settings.origins());
         cors.setAllowCredentials(true);
-        cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-XSRF-TOKEN"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
@@ -69,6 +69,9 @@ public class SecurityConfig {
         return http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.disable()).logout(c -> c.disable())
                 .csrf(c -> c.csrfTokenRepository(csrfCookies).csrfTokenRequestHandler(headerOnly)
+                                                // Login and registration issue a fresh CSRF cookie explicitly. A bearer request
+                        // authenticates on every call and must preserve that cookie for the next refresh.
+                        .sessionAuthenticationStrategy(new org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy())
                         .requireCsrfProtectionMatcher(r -> refresh.matches(r) || logout.matches(r)))
                 .headers(h -> h.referrerPolicy(p -> p.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
                 .exceptionHandling(e -> e.authenticationEntryPoint((r,s,x) -> errors.write(s, AuthProblem.unauthenticated()))
@@ -76,7 +79,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
+                                                .requestMatchers("/api/organizations", "/api/organizations/**", "/api/invitations/accept").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me").authenticated().anyRequest().denyAll())
+                .addFilterBefore(new OrgContextFilter(orgAccess, errors), org.springframework.security.web.access.intercept.AuthorizationFilter.class)
                 .addFilterAt(corsFilter, CorsFilter.class)
                 .addFilterBefore(new RateLimitFilter(settings, limiter, errors), CsrfFilter.class)
                 .addFilterBefore(new JwtAuthFilter(jwt, errors), UsernamePasswordAuthenticationFilter.class).build();

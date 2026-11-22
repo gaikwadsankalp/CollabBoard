@@ -11,3 +11,21 @@ input { background: white; border: 1px solid #a8b6ad; border-radius: .5rem; padd
 button { background: #18543c; color: white; border-radius: .5rem; padding: .75rem 1.25rem; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: .65; cursor: wait; }
 :focus-visible { outline: 3px solid #398c69; outline-offset: 2px; }
+
+.workspace { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); min-height: 100vh; }
+.workspace aside { background: #e9f0ea; padding: 2rem; }
+.workspace article { width: 100%; max-width: 65rem; padding: clamp(1rem, 4vw, 4rem); }
+.workspace h1 { font-size: 2rem; font-weight: 650; }
+.workspace h2 { font-size: 1.25rem; font-weight: 650; margin-bottom: 1rem; }
+.workspace h3 { font-weight: 600; margin-top: 1.5rem; }
+.workspace nav, .workspace form { display: grid; gap: .75rem; margin: 1rem 0; }
+.workspace a { color: #18543c; text-decoration: underline; }
+.workspace select { border: 1px solid #a8b6ad; border-radius: .5rem; background: white; padding: .5rem; }
+.org-settings section { background: white; border: 1px solid #dae2dc; border-radius: .75rem; margin: 1.25rem 0; padding: 1.25rem; }
+.org-settings form { max-width: 30rem; }
+.org-settings table { width: 100%; text-align: left; }
+.org-settings th, .org-settings td { padding: .6rem; border-bottom: 1px solid #dae2dc; }
+.org-settings li { display: flex; gap: 1rem; align-items: center; margin: .6rem 0; flex-wrap: wrap; }
+.secondary { background: #edf2ef; color: #18543c; }
+[role="alert"] { color: #8b2424; }
+@media (max-width: 720px) { .workspace { grid-template-columns: 1fr; align-content: start; } .workspace aside { padding: 1rem; } }

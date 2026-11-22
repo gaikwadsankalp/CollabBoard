@@ -118,3 +118,29 @@ Maven Failsafe binds container tests to integration-test and verify. The Dockerf
 | PowerShell HTTP probes and headless Edge against Compose | Direct and proxied health returned UP. Anonymous GET /api/me returned 401. A fresh browser visiting / rendered the sign-in form. |
 
 The backend image runs Maven package, including unit tests. The host Maven verify run executes Testcontainers. Maven emitted the previously observed optional Flyway metadata warning. The build resolved its required dependencies. The live browser check covered the signed-out entry point. Authentication state changes were checked by the backend and frontend suites above.
+
+## Phase 4 — 22 November 2026
+
+**Exit criterion met:** organization and member management, invitations, ownership transfer, role rules and tenant access checks passed their backend, frontend and browser checks. Phase 5 requires separate approval.
+
+### Implementation and scope
+
+The API creates an organization and its OWNER atomically, lists a caller's organizations, manages roles and membership, and handles invitation creation, listing, replacement, revocation and acceptance. The settings UI includes organization switching, a copyable invitation link, ownership-transfer confirmation and typed-name confirmation for deletion. Invitations expire after seven days. Pending invitation administration is available to OWNER and ADMIN. A non-owner may leave.
+
+Tenant repositories constrain queries by membership or organization. Services recheck current PostgreSQL membership inside their transaction. The route filter resolves the tenant from stored resources. The full Section 5 permission matrix is covered at policy level. For later project, task and collaboration routes, tests seed the domain records and verify the tenant boundary and scoped lookup. Behavioral CRUD, board, dashboard and activity endpoint tests remain due when those features are implemented.
+
+All membership and invitation lifecycle changes serialize on the organization row. The existing V1 constraints continue to enforce one OWNER and prevent duplicate memberships and pending invitations. The integration suite checks the next request after demotion and removal using the same bearer token, and compares Redis cache command counters across those operations. No schema migration was required.
+
+### Verification
+
+| PowerShell command or check | Observed result |
+| --- | --- |
+| `./mvnw.cmd -B -ntp clean verify` from backend/ | BUILD SUCCESS. 7 unit tests and 41 integration tests on PostgreSQL 16 and Redis 7 Testcontainers, with zero failures, errors or skips. |
+| Concurrent invitation creation and acceptance | Each race returned one 201 and one 409. Acceptance produced one membership with the invited role. |
+| Concurrent ownership transfer | One request returned 200 and the other 403 after the role recheck. The original owner became ADMIN and the organization retained exactly one OWNER. |
+| Organization, member, invitation and stored-resource isolation | Foreign scoped resources returned 404. Mixed organization/member or invitation IDs were rejected. Invalid extra body IDs returned 400. State assertions confirmed the target organization and membership were preserved. |
+| `npm --prefix frontend ci`, `npm --prefix frontend test`, `npm --prefix frontend run build` | Clean install succeeded. All 9 Vitest tests passed. TypeScript and the Vite production build passed. |
+| `npm --prefix frontend run e2e` with PLAYWRIGHT_CHANNEL=msedge and E2E_BASE_URL=http://localhost:13004 | One Playwright test passed with two independent browser contexts. The invitee registered through the link, accepted, saw MEMBER controls, and appeared on the owner's roster after reload. |
+| `docker compose up --build -d --wait`, `docker compose ps`, and PowerShell HTTP probes | All four development services running. Direct and proxied health both UP. The separate browser-test Compose project and its disposable volume were removed. |
+
+The first Playwright launch overlapped a clean npm installation and failed to load a package. Running the checks sequentially exposed a genuine session issue: the first authenticated bearer request cleared the CSRF cookie, causing the subsequent page reload to redirect to login. Login and registration already issue fresh CSRF cookies explicitly. The stateless bearer path now preserves that cookie. A backend regression assertion and the original two-user browser assertion both passed. The full refresh/logout CSRF and Origin suite passed unchanged.

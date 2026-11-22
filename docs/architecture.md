@@ -44,7 +44,7 @@ Task editing uses optimistic locking because users can leave forms open between 
 
 ### Phase 2 persistence boundary
 
-The V1 migration creates nine domain tables. Flyway records its checksum and Hibernate validates mappings on startup. The backend uses UTC for JDBC connections and maps timestamps to Instant. A task due date is a LocalDate. Scoped repository reads carry the organization ID, join through the task for comments, or require a matching membership for organization lookup. Request authorization and ownership-transfer services remain later phases.
+The V1 migration creates nine domain tables. Flyway records its checksum and Hibernate validates mappings on startup. The backend uses UTC for JDBC connections and maps timestamps to Instant. A task due date is a LocalDate. Scoped repository reads carry the organization ID, join through the task for comments, or require a matching membership for organization lookup. Phase 4 builds request authorization and ownership-transfer services on these persistence constraints.
 
 ```text
 users ----< organization_members >---- organizations ----< projects ----< tasks ----< comments
@@ -53,6 +53,14 @@ users ----< organization_members >---- organizations ----< projects ----< tasks 
 ```
 
 The database enforces the project/organization pair for both tasks and history. The separate assignee membership foreign key can clear assigned_to without altering organization_id. History references a project and keeps a task snapshot. Creator, inviter, author and actor columns reference users so historical attribution can survive membership removal.
+
+### Phase 4 tenant boundary
+
+For authenticated organization, project, task and comment paths, the security filter resolves an OrgContext request attribute from PostgreSQL. For ID-only resources the query joins the stored owner organization to the caller's membership. The service independently checks membership. Member and invitation targets are loaded by both organization and target ID. Unknown fields in management request bodies are rejected. Role decisions have no Redis dependency. The client may keep a view in memory for display, while PostgreSQL remains authoritative for each operation.
+
+Membership mutations take a PostgreSQL row lock on the organization, then read the current caller and target memberships. On transfer, the former OWNER is demoted and that write is flushed before the target is promoted. A waiting transfer rechecks the original caller's role after acquiring the lock. Deletes cascade through the existing database relationships, including clearing the former member's task assignments.
+
+Creating, accepting and revoking invitations use the same organization lock. Acceptance locates that lock by a SHA-256 digest, re-reads the invitation within its organization, checks the signed-in email, expiry and lifecycle state, then creates the membership and marks the invite accepted in one transaction. The UI displays the raw link once. nginx access logs omit query strings and referrers. Only OWNER and ADMIN can list pending invitations.
 
 ## REST and events
 

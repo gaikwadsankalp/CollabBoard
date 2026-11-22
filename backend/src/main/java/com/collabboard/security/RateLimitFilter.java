@@ -25,7 +25,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.limiter = limiter;
         this.errors = errors;
         var paths = PathPatternRequestMatcher.withDefaults();
-        routes = Map.of("register", paths.matcher(HttpMethod.POST, "/api/auth/register"),
+        routes = Map.of("invitation-accept", paths.matcher(HttpMethod.POST, "/api/invitations/accept"),
+                "register", paths.matcher(HttpMethod.POST, "/api/auth/register"),
                 "login", paths.matcher(HttpMethod.POST, "/api/auth/login"),
                 "refresh", paths.matcher(HttpMethod.POST, "/api/auth/refresh"),
                 "logout", paths.matcher(HttpMethod.POST, "/api/auth/logout"));
