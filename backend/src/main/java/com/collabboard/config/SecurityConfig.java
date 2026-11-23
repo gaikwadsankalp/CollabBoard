@@ -38,7 +38,7 @@ public class SecurityConfig {
         return repo;
     }
 
-    @Bean SecurityFilterChain chain(HttpSecurity http, AuthSettings settings, CookieCsrfTokenRepository csrfCookies,
+    @Bean SecurityFilterChain chain(HttpSecurity http, Environment env, AuthSettings settings, CookieCsrfTokenRepository csrfCookies,
                                     com.collabboard.service.OrgAccessService orgAccess, JwtService jwt, AuthRateLimiter limiter, GlobalExceptionHandler errors) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         RequestMatcher refresh = paths.matcher(HttpMethod.POST, "/api/auth/refresh");
@@ -77,6 +77,8 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint((r,s,x) -> errors.write(s, AuthProblem.unauthenticated()))
                         .accessDeniedHandler((r,s,x) -> errors.write(s, AuthProblem.forbidden())))
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs").access((authentication, context) ->
+                                new org.springframework.security.authorization.AuthorizationDecision(env.matchesProfiles("dev & !prod")))
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
                         .requestMatchers("/ws", "/ws/**").permitAll()

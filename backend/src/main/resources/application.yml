@@ -20,6 +20,11 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+springdoc:
+  api-docs:
+    enabled: false
+  paths-to-match: /api/**
+
 server:
   forward-headers-strategy: framework
 

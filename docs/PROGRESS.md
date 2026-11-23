@@ -330,3 +330,32 @@ Added [the manual deployment guide](deployment.md) and linked it from the README
 The stale-drag browser check originally depended on keyboard focus and the drop target surviving a tab switch. The target was still the original column during a failed run. The test now holds the actual outgoing move until the second editor commits, then requires the real API to return 409 and the board to recover. The separate keyboard move and persisted-state checks still run.
 
 Removed the isolated services, volumes and temporary env file. Public VM provisioning, DNS, public certificate issuance, managed-service connections, restore testing and smoke checks on a real host remain operator steps. No cloud deployment was performed. Phase 13 is ready for review.
+
+## Phase 14 — final portfolio audit, 23 November 2026
+
+Reviewed the original plan, master prompt, architecture, deployment guide, phase records and all 14 predecessor commits. The working tree was clean at 7e076b6 before the audit.
+
+| Area | Findings and evidence |
+| --- | --- |
+| Accounts and API | Spring Security validates access JWTs, BCrypt protects passwords and PostgreSQL serializes rotation of SHA-256 refresh-token hashes. Authentication tests exercised replay, racing refreshes, logout, cookie attributes, CSRF, foreign origins and error logging. The missing springdoc integration was restored. The local development backend returned OpenAPI 3.1.0 with 23 REST paths. Anonymous production-profile access returned HTTP 401. |
+| Organizations, roles and persistence | Service and repository checks use PostgreSQL membership. Tests covered the permission matrix, mixed tenant IDs, removal, role changes, concurrent invitation acceptance and ownership transfer. Flyway applied V1–V3 to a fresh PostgreSQL 16 volume. Database tests exercised foreign keys, nullability and exactly one owner at commit. |
+| Projects and collaboration | CRUD, assignment, search, ordering, pagination, project status counts, comments, audit history, project activity and transaction rollback have automated coverage. Competing task edits produced one committed update and a 409 for the stale editor. Browser checks exercised persisted board moves, conflict recovery and foreign-project denial. |
+| Redis and live events | Tests exercised shared rate limits, cache hit/miss, tenant separation, after-commit invalidation, Redis outage and recovery. STOMP integration tests exercised authentication, subscription rights, SEND denial, expiration, role changes, removal, delivery to multiple clients and suppression after rollback. |
+| Web client | Reviewed account, organization, project, board and task flows. The responsive browser workflow exercised keyboard controls and two signed-in users. Three Playwright captures from this run are in docs/screenshots. README now includes those views, request and relationship diagrams, stack rationale and limitations. |
+| Operations and repository | The four Compose services became healthy with loopback bindings. Java ran as UID 10001 and nginx as UID 101. Reviewed the four CI jobs and read-only repository permissions. Clarified Caddy's direct API routing in architecture.md. Every Compose environment substitution has an entry in .env.example. |
+| History hygiene | git fsck passed. Reviewed 159 historical paths and scanned all 315 reachable pre-audit blobs for common provider credentials, private keys, signed JWTs, embedded URL credentials and both local secret values. Literal-assignment candidates were test fixtures and a form attribute. No matching exposed secret or tracked build output was found. Pattern checks cannot establish the absence of every possible credential. |
+
+### Verification commands and results
+
+Commands ran in PowerShell from the repository root except Maven (backend) and the frontend package checks (frontend).
+
+| Command | Result |
+| --- | --- |
+| `./mvnw.cmd -B -ntp clean verify` | BUILD SUCCESS. 18 unit and 69 integration tests, zero failures, errors or skips. Testcontainers used PostgreSQL and Redis. |
+| `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build` | Clean install, lint passed, 23 tests across 8 files passed, TypeScript and Vite production build passed. |
+| `docker compose -p collabboard-phase14-check down -v` then `docker compose -p collabboard-phase14-check up --build -d --wait --wait-timeout 180` | Built both images and started four healthy services on a new volume. Direct /actuator/health and proxied /api/health returned UP. Flyway history had three successful entries. |
+| `npm.cmd --prefix frontend run e2e` | Both Chromium workflows passed in 14.5 seconds. Real screenshots were visually reviewed. |
+| `Get-Content -Raw .github/workflows/ci.yml \| docker run --rm -i --network none rhysd/actionlint:latest -` | Exit 0 with no diagnostics. |
+| Local production-profile backend smoke check | Health UP with secure cookies configured. Development API documentation was inaccessible. Phase 13 records the separate HTTPS proxy and cookie rehearsal. |
+
+The disposable stack and volume were removed after verification. The repository is suitable for portfolio publication. Hosted GitHub Actions, public DNS/TLS, production backup restoration and multi-replica operation were outside this local verification. Browser coverage is Chromium at multiple viewport sizes. Assistive technology, other engines, exhaustive UI permutations and a numerical coverage percentage were not verified. Review the screenshots before publishing and inspect the hosted CI result after an operator-initiated push.

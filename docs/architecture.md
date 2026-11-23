@@ -1,6 +1,6 @@
 # CollabBoard architecture
 
-Phase 0 design review, 21 November 2026. The master prompt governs implementation. This document describes the planned system.
+This document describes the implemented application and its local and production request paths. The master prompt records the original requirements.
 
 ## Deployment and request path
 
@@ -12,7 +12,7 @@ Browser -> Vite or nginx -> Spring Boot modular monolith -> PostgreSQL 16
                                    +-> STOMP broker -> subscribed browsers
 ```
 
-One Java 21 / Spring Boot 3.x application owns the transaction that changes a task and writes its history. Splitting those responsibilities into microservices would require coordination across services. Keep Maven Wrapper and layered packages under backend/, the Vite app and tests under frontend/, and Compose at the repository root. Phase 1 supplies the build manifests, Dockerfiles and dev/test/prod profiles. Flyway owns schema changes and Hibernate validates the result.
+One Java 21 / Spring Boot 3.x application owns the transaction that changes a task and writes its history. Splitting those responsibilities into microservices would require coordination across services. Keep Maven Wrapper and layered packages under backend/, the Vite app and tests under frontend/, and Compose at the repository root. The repository includes build manifests, Dockerfiles and dev/test/prod profiles. Flyway owns schema changes and Hibernate validates the result.
 
 ## Identity and tenant access
 
@@ -115,3 +115,9 @@ Compose runs the database and cache under their image-provided service accounts,
 PostgreSQL readiness and Redis PING gate backend startup. The backend image probes aggregate Actuator health before Compose starts nginx. The frontend image separately probes the static index. A healthy frontend indicates that nginx serves the SPA. The proxied /api/health endpoint reports backend and dependency health.
 
 The push and pull-request workflow uses separate Ubuntu jobs for Maven verification, frontend verification on current Node LTS, Chromium end-to-end tests against Compose, and independent application image builds. Each browser job generates its own temporary database and JWT secrets. Only failed runs upload the Playwright HTML report, with seven-day retention. The workflow has read-only repository permissions.
+
+## Deployment boundaries and design trade-offs
+
+Local Compose sends browser API and SockJS requests through nginx. In the production guide, Caddy terminates HTTPS, routes API and SockJS traffic directly to Spring and sends static requests to nginx. Its health route maps to the Spring health endpoint. The distinction matters because Spring uses the forwarded scheme and client address for cookies and rate limiting. The generated OpenAPI JSON is available at GET /v3/api-docs on the local development backend. The production security chain denies access to that route.
+
+Refresh-token hashes and family links live in PostgreSQL so rotation, reuse detection and family revocation survive Redis restarts and commit atomically. Redis handles expiring counters and rebuildable aggregates. Task edits use optimistic versions because a database lock cannot be held while someone fills in a browser form. The short transaction that changes ownership or rotates a refresh token can serialize competing requests at the database. The embedded STOMP broker avoids a separate messaging service for a single backend. Multiple replicas would need coordinated subscriptions, delivery and session invalidation.

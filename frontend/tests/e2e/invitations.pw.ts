@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 test('owner invites a new account and both users see the membership after acceptance', async ({ browser, page, baseURL }) => {
   const suffix = randomUUID()
-  const team = 'Team ' + suffix
+  const team = 'Design Studio'
   const recipient = 'member-' + suffix + '@example.test'
   const guestContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true })
   async function register(tab: Page, name: string, email: string) {

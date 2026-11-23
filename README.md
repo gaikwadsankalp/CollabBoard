@@ -1,6 +1,26 @@
 # CollabBoard
 
-CollabBoard is a multi-tenant project collaboration application in development. The four-service stack includes a Java 21 / Spring Boot API and a React / TypeScript frontend. Users can register, sign in, reload a session and sign out. The protected home page displays the current user and service health. Users can create and switch organizations, manage members and accept invitations. Organization members can browse projects, open Kanban boards, create and assign tasks, and search their work.
+CollabBoard gives teams a shared Kanban board while keeping each organization's projects, members and activity private. Two people can edit the same task, see which change was saved, and resolve the conflict without losing the first edit. The board shows committed changes to connected teammates.
+
+![Planning board with four task columns and a completed task](docs/screenshots/desktop-board.png)
+
+The same collaboration session is shown in the [phone view](docs/screenshots/phone-board.png) and [tablet view](docs/screenshots/tablet-board.png). Playwright captured the running application using fixture accounts.
+
+## How a task edit reaches another browser
+
+```mermaid
+flowchart LR
+    A[React client] -->|PATCH with JWT and task version| P[Same-origin proxy]
+    P --> S[Spring Boot]
+    S -->|Check membership, write task and history| DB[(PostgreSQL)]
+    S -->|After commit, invalidate statistics| R[(Redis)]
+    S -->|After commit, publish STOMP event| B[Subscribed client]
+    B -->|Refetch board| P
+```
+
+Spring Boot and Java 21 keep authorization, task writes and audit records in one transaction. PostgreSQL enforces relationships and supplies durable state. Flyway versions those constraints. Redis shares short-lived rate limits and dashboard statistics. SockJS and STOMP carry project notifications. React with strict TypeScript and TanStack Query manages server data, form state and refetches. Docker Compose runs the same four services for local review and browser tests.
+
+The local development backend generates an [OpenAPI JSON reference](http://localhost:8080/v3/api-docs) from its REST controllers. Start the stack below before opening it. The examples in this README describe the required authentication, cookies, role checks and conflict handling.
 
 ## Run with Docker Desktop
 
@@ -143,6 +163,20 @@ When Redis is unavailable, a member can still load the dashboard and change task
 
 ## PostgreSQL schema
 
+```mermaid
+erDiagram
+    USERS ||--o{ ORGANIZATION_MEMBERS : joins
+    ORGANIZATIONS ||--|{ ORGANIZATION_MEMBERS : includes
+    USERS ||--o{ REFRESH_TOKENS : authenticates
+    ORGANIZATIONS ||--o{ INVITATIONS : issues
+    ORGANIZATIONS ||--o{ PROJECTS : owns
+    PROJECTS ||--o{ TASKS : contains
+    ORGANIZATION_MEMBERS o|--o{ TASKS : assigned
+    TASKS ||--o{ COMMENTS : receives
+    PROJECTS ||--o{ TASK_HISTORY : retains
+    ORGANIZATIONS ||--o| DASHBOARD_REVISIONS : versions
+```
+
 Flyway applies the versioned SQL in [db/migration](backend/src/main/resources/db/migration) at startup. Hibernate validates the entity mappings against the migrated database. Add a new numbered migration for subsequent changes so previously applied checksums remain valid.
 
 Each organization must have exactly one OWNER when a transaction commits. Create the organization and its first OWNER together. Transfers demote the old owner before promoting the new one in the same transaction. PostgreSQL also enforces project and assignee tenant boundaries. Removing a membership clears only that assignee from tasks in that organization. Task history retains the task UUID and title after a task is deleted.
@@ -199,3 +233,14 @@ npm run e2e -- '--reporter=line,html'
 ```
 
 Return to the repository root and run `docker compose -p collabboard-cold-check down -v` to remove the disposable stack and its fixtures.
+
+## Known limitations
+
+The in-memory STOMP broker serves one backend instance. Disconnected clients need to reload current state and cannot replay missed notifications. The board displays the first 50 tasks per column and links to the paginated task list for the remainder. Invitation delivery relies on sharing the generated link. Independent browser tabs racing to rotate the same refresh token can trigger a fresh login.
+
+## Lessons learned and future improvements
+
+- A unique partial index prevents two owners, but an organization with no members also satisfies that index. A deferred constraint checks for an owner at commit, including when the organization is first inserted.
+- Deleting an assignee's membership changes a task outside the ordinary task editor. Incrementing the task version in the database makes a stale editor see that change.
+- A browser conflict test became reproducible when it controlled the order of the two actual writes and asserted the server's 409 response.
+- For a larger deployment, evaluate a shared message broker and exercise backup restoration on the target infrastructure. A cross-browser and assistive-technology review would extend the current Chromium and keyboard checks.

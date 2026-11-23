@@ -1,3 +1,7 @@
 spring:
   config:
     import: optional:file:../.env[.properties]
+
+springdoc:
+  api-docs:
+    enabled: true
