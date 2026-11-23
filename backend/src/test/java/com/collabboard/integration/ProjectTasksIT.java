@@ -291,6 +291,23 @@ class ProjectTasksIT extends DatabaseIntegrationTest {
         send(author,delete(task),null).andExpect(status().isNoContent());
     }
 
+    @Test void moveCannotReparentATaskEvenWithItsCurrentVersion() throws Exception {
+        Team source = team(), foreign = team();
+        String origin = project(source, "Origin"), other = project(foreign, "Separate");
+        String item = task(source.owner, origin, Map.of("title", "Scoped task"));
+        var before = body(send(source.owner, get(item), null), 200);
+        var history = body(send(source.owner, get(item + "/history"), null), 200);
+        var otherId = body(send(foreign.owner, get(other), null), 200).get("id").asText();
+        var move = Map.of("projectId", otherId, "status", "DONE", "position", 8, "version", before.get("version").asLong());
+
+        send(source.owner, post(item + "/move"), move).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION"));
+        send(foreign.owner, post(item + "/move"), move).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        assertThat(body(send(source.owner, get(item), null), 200)).isEqualTo(before);
+        assertThat(body(send(source.owner, get(item + "/history"), null), 200)).isEqualTo(history);
+        send(foreign.owner, get(other + "/tasks"), null).andExpect(jsonPath("$.totalElements").value(0));
+    }
     private List<MvcResult> race(Callable<ResultActions> first, Callable<ResultActions> second,
                                  Runnable afterStart) throws Exception {
         var ready = new CountDownLatch(2);

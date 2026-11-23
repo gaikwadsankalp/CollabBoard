@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { ProjectList } from '../../src/pages/ProjectList'
 import { ProjectBoard } from '../../src/pages/ProjectBoard'
 import { projects } from '../../src/api/projects'
+import { organizations } from '../../src/api/organizations'
+import { type Task } from '../../src/types/project'
 import type { Role } from '../../src/types/organization'
 
 vi.mock('../../src/api/projects', async get => ({
   ...await get<typeof import('../../src/api/projects')>(),
   projects: { list: vi.fn(), get: vi.fn(), board: vi.fn(), tasks: vi.fn() },
 }))
+vi.mock('../../src/api/organizations', () => ({ organizations: { members: vi.fn() } }))
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 const org = { id: 'alpha', name: 'Alpha', role: 'MEMBER' as Role }
 const project = { id: 'p1', name: 'Design', organizationId: org.id, description: 'Research',
@@ -59,4 +62,37 @@ test('an organization/project route mismatch does not render the returned projec
   expect((await screen.findByRole('alert')).textContent).toContain('Resource not found')
   expect(screen.queryByText('Design')).toBeNull()
   expect(projects.board).not.toHaveBeenCalled()
+})
+
+test('board renders scoped cards and grants member actions by creator and assignee', async () => {
+  vi.mocked(projects.get).mockResolvedValue(project)
+  vi.mocked(organizations.members).mockResolvedValue([
+    { id: 'm', userId: 'me', name: 'Dana', email: 'dana@example.test', role: 'MEMBER' },
+  ])
+  const sample: Task = { id: 'own', projectId: project.id, organizationId: org.id, createdBy: 'me',
+    title: 'Outline', description: 'Draft agenda', status: 'TODO', priority: 'URGENT', assigneeId: null,
+    dueDate: '2020-01-01', position: 0, version: 2 }
+  vi.mocked(projects.board).mockResolvedValue({
+    TODO: { ...empty, totalElements: 1, content: [sample] },
+    IN_PROGRESS: { ...empty, totalElements: 1, content: [{ ...sample, id: 'assigned', title: 'Review', status: 'IN_PROGRESS', createdBy: 'other', assigneeId: 'me' }] },
+    IN_REVIEW: empty,
+    DONE: { ...empty, totalElements: 1, content: [{ ...sample, id: 'other', title: 'Archive', status: 'DONE', createdBy: 'other' }] },
+  })
+  mount(<ProjectBoard org={org} id={project.id} userId="me" />)
+  await screen.findByRole('heading', { name: 'Tasks (3)' })
+  for (const heading of ['To do (1)', 'In progress (1)', 'In review (0)', 'Done (1)'])
+    expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
+  function card(title: string) { return within(screen.getByText(title, { exact: true }).closest('li')!) }
+  const own = card('Outline'), assigned = card('Review'), other = card('Archive')
+  expect(own.getByText('Draft agenda')).toBeTruthy()
+  expect(own.getByText('URGENT')).toBeTruthy()
+  expect(own.getByText(/Overdue.*2020-01-01/)).toBeTruthy()
+  expect(assigned.getByText('Dana')).toBeTruthy()
+  expect(own.getByRole('button', { name: 'Delete task' })).toBeTruthy()
+  expect(assigned.getByRole('button', { name: 'Move Review' })).toBeTruthy()
+  expect(assigned.getByRole('button', { name: 'Edit task' })).toBeTruthy()
+  expect(assigned.queryByRole('button', { name: 'Delete task' })).toBeNull()
+  expect(other.getByRole('button', { name: 'Discussion' })).toBeTruthy()
+  for (const name of ['Move Archive', 'Edit task', 'Delete task']) expect(other.queryByRole('button', { name })).toBeNull()
+  expect(other.queryByText(/Overdue/)).toBeNull()
 })

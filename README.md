@@ -85,7 +85,7 @@ Inviting generates a copyable link valid for seven days. The raw token appears o
 
 The organization and member endpoints live under /api/organizations. Role changes, including transfer, use PATCH /api/organizations/{orgId}/members/{memberId}. Invitation creation, listing and revocation are under /api/organizations/{orgId}/invitations. POST /api/invitations/accept takes the token and the signed-in identity. A foreign or missing resource returns 404. A member who lacks permission for an action in their organization receives 403.
 
-To run the two-user invitation browser test, point E2E_BASE_URL at a disposable running stack. The test creates accounts and an organization. This PowerShell example uses installed Microsoft Edge.
+To run the full browser suite, point E2E_BASE_URL at a disposable running stack. The two Playwright workflows cover registration through drag-and-drop persistence, foreign project URLs, invitation acceptance, and live delivery between two signed-in users. They create fixture accounts and organizations. This PowerShell example uses installed Microsoft Edge.
 
 ```powershell
 $env:E2E_BASE_URL = 'http://localhost:3000'

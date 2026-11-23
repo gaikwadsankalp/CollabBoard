@@ -268,3 +268,26 @@ Started from clean master at `03ee2f6`. Updated the workspace navigation, accoun
 The first mobile run identified focus returning to the old navigation control after selecting a different route. The final test checks focus on the destination content and separately checks that Escape returns focus to Menu. Validation tests also caught reentrant validity checks in the DOM test environment. Validation now reads the controls’ validity state directly. Oxlint supports the existing TypeScript 7 toolchain. The signed-in workspace split removed the earlier production chunk-size warning.
 
 Phase 10 is complete. Phase 11 requires approval.
+
+## Phase 11 — 23 November 2026
+
+Started from clean local master at `48bc3ab`. Reviewed the original plan, the master prompt, the architecture, the README and the progress log. Phase 11 closes test gaps against Section 12. The changes are confined to tests and documentation.
+
+| Section 12 requirement | Test evidence |
+| --- | --- |
+| Permission matrix, rotation, audit and ownership | PermissionsTest exercises all roles and ownership conditions. TokenServiceTest checks rotation and reuse. AuditServiceTest captures the stored audit fields for each action. New OwnershipTest cases verify that the outgoing owner becomes ADMIN before the flush that frees the unique OWNER slot, and that direct demotion and self-removal are rejected. |
+| Schema, authentication and transaction races | SchemaConstraintsIT covers migrations, constraints, history retention and membership-triggered unassignment. AuthenticationIT covers JWT failures, token hashes, concurrent rotation, CSRF, Origin and logout. OrganizationIT covers roles, invitation replacement and concurrent creation, acceptance and ownership transfer. |
+| Tenant isolation, task operations and queries | OrganizationIT and ProjectTasksIT cover scoped resources, mixed IDs, pagination, filtering, title search, sorting and optimistic locking. A new move test supplies a valid task version and an existing project in a different organization. It checks the 400 and 404 responses, the full stored task, audit history and the empty destination project. |
+| Cache and WebSocket behavior | RedisIT exercises hit/miss, eviction, outages and recovery. RealtimeIT exercises STOMP connection and subscription checks, forbidden SEND, expiry, revocation, fan-out and rollback suppression. |
+| Frontend | Vitest covers authentication forms, single-flight refresh, redirects, conflict resolution, roles and request states. The new rendered-board case checks column counts, task details, urgency, assignment, overdue text and the distinct controls for a task creator, assignee and unrelated member. |
+| Four browser journeys | The two existing Playwright workflows exercise registration through drag and reload, a two-user live move, invitation acceptance and foreign project URL denial. New assertions locate the named card in its persisted column and confirm the receiving browser still has the original document after delivery. |
+
+PowerShell reported Temurin Java 21.0.12.1, Maven Wrapper 3.10.1, Node 24.14.0, npm 11.9.0, Docker 29.8.1 in Linux mode, Compose 5.5.1 and Git 2.54.0.windows.1. The initial backend verification could not start Testcontainers because the Docker engine was unavailable. Started Docker Desktop and confirmed the Linux server before rerunning the complete suite.
+
+| Final verification | Observed result |
+| --- | --- |
+| `./mvnw.cmd -B -ntp clean verify` from backend | 18 unit and 69 integration tests passed with zero failures, errors or skips. Maven packaged the application. Flyway applied all three migrations on fresh PostgreSQL 16 databases. The Redis tests used Redis 7. |
+| `npm --prefix frontend run lint`, `npm --prefix frontend test`, `npm --prefix frontend run build` | Lint passed, all 23 Vitest tests passed, and strict TypeScript checking and Vite production bundling succeeded. |
+| Isolated Compose build and `npm --prefix frontend run e2e` | Both Edge Playwright workflows passed in 17.3 seconds on port 13011. The proxied health endpoint returned UP. Removed the isolated stack and its fixture volume afterward. |
+
+Verification was local on Windows with Microsoft Edge. Firefox and Safari were outside this run. JaCoCo was optional and no line-coverage percentage was measured. Phase 11 is complete and ready for review.

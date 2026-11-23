@@ -68,6 +68,8 @@ test('project and task lifecycle persist through the UI and a foreign account ca
   await expect(page.getByText('Task moved.')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'To do (1)' })).toBeVisible()
+  const persistedColumn = page.locator('.kanban > section').filter({ has: page.getByRole('heading', { name: 'To do (1)' }) })
+  await expect(persistedColumn.getByText('Revised interview', { exact: true })).toBeVisible()
   const handle = page.getByRole('button', { name: 'Move Revised interview' })
   await handle.focus()
   await page.keyboard.press('Space')
