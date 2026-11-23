@@ -37,21 +37,10 @@ test('project and task lifecycle persist through the UI and a foreign account ca
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Done (1)' })).toBeVisible()
   await expect(page.getByText('Board synced')).toBeVisible()
-  const staleHandle = page.getByRole('button', { name: 'Move Draft interview' })
-  await staleHandle.focus()
-  await page.keyboard.press('Space')
-  await expect(page.locator('li.dragging')).toBeVisible()
-  const editor = await page.context().newPage()
-  await editor.goto(projectUrl)
-  await editor.getByRole('button', { name: 'Edit task' }).click()
-  await editor.getByLabel('Title', { exact: true }).fill('Revised interview')
-  await editor.getByRole('button', { name: 'Save task' }).click()
-  await expect(editor.getByText('Task updated.')).toBeVisible()
-  await editor.close()
-
   const todo = page.getByRole('heading', { name: 'To do (0)' })
   async function drag(title: string) {
     const handle = page.getByRole('button', { name: 'Move ' + title })
+    await handle.scrollIntoViewIfNeeded()
     const source = await handle.boundingBox(), destination = await todo.boundingBox()
     if (!source || !destination) throw new Error('Expected visible drag handle and column')
     await page.mouse.move(source.x + 5, source.y + 5)
@@ -59,8 +48,25 @@ test('project and task lifecycle persist through the UI and a foreign account ca
     await page.mouse.move(destination.x + 10, destination.y + 5, { steps: 15 })
     await page.mouse.up()
   }
-  await page.keyboard.press('ArrowLeft')
-  await page.keyboard.press('Space')
+  // Hold the real move in transit until a competing editor has committed its update.
+  const movePath = /\/api\/tasks\/[^/]+\/move$/
+  let releaseMove!: () => void
+  const gate = new Promise<void>(resolve => { releaseMove = resolve })
+  await page.route(movePath, async route => { await gate; await route.continue() }, { times: 1 })
+  const moveSent = page.waitForRequest(request => request.method() === 'POST' && movePath.test(request.url()))
+  const conflict = page.waitForResponse(response => movePath.test(response.url()))
+  try {
+    await drag('Draft interview')
+    await moveSent
+    const editor = await page.context().newPage()
+    await editor.goto(projectUrl)
+    await editor.getByRole('button', { name: 'Edit task' }).click()
+    await editor.getByLabel('Title', { exact: true }).fill('Revised interview')
+    await editor.getByRole('button', { name: 'Save task' }).click()
+    await expect(editor.getByText('Task updated.')).toBeVisible()
+    await editor.close()
+  } finally { releaseMove() }
+  expect((await conflict).status()).toBe(409)
   await expect(page.getByRole('alert')).toContainText('This task changed')
   await expect(page.getByRole('heading', { name: 'Done (1)' })).toBeVisible()
   await expect(page.getByText('Revised interview')).toBeVisible()

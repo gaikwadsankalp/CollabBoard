@@ -28,6 +28,10 @@ Invoke-RestMethod http://localhost:8080/actuator/health
 
 Open [CollabBoard on localhost](http://localhost:3000). The public health response includes the combined status of the backend, PostgreSQL 16 and Redis 7. To stop the stack and preserve the database volume, run `docker compose down`.
 
+## Manual deployment
+
+Follow the [deployment guide](docs/deployment.md) to set up a single-VM HTTPS installation, configure production secrets and cookies, and verify the live application. The guide also covers managed data services and separate-origin hosting constraints.
+
 ## Run the development servers
 
 Install JDK 21 and Node.js 24 LTS with npm. Use the same root .env as above. From the repository root, stop any full stack already using the local ports and start the data services.

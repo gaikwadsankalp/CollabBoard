@@ -312,3 +312,21 @@ Added a push and pull-request workflow with four Ubuntu jobs. They run Maven ver
 Two verification failures led to changes. The base nginx configuration attempted to write its PID under /run and the non-root process exited. The image now supplies an explicit writable PID path. The first Chromium run exposed a race between keyboard pickup, destination feedback and drop. The test now observes the active drag and highlighted destination before dropping, with the original persistence and conflict assertions intact.
 
 Phase 12 is complete and ready for review.
+
+## Phase 13 — 23 November 2026
+
+Started from clean local master at `864ec29`. Reviewed the original plan, master prompt, README, architecture, previous results, production profile, Compose and nginx settings, frontend URL handling and the cookie, CORS and STOMP configuration. Verification tools included Temurin Java 21.0.12.1, Maven Wrapper 3.10.1, Node 24.14.0, npm 11.9.0, Docker 29.8.1 (Linux), Compose 5.5.1 and Git 2.54.0.windows.1.
+
+Added [the manual deployment guide](deployment.md) and linked it from the README. The primary route is one low-cost VM, the existing Compose services and a host Caddy service for HTTPS. The guide includes first-install commands, environment and credential handling, exact public origin settings, managed data service alternatives, updates, backup/rollback considerations and a post-deploy checklist. It explains why browser-direct cross-site hosting cannot be enabled by a CORS setting with the current cookie policy and frontend.
+
+| Verification | Observed result |
+| --- | --- |
+| Guide checks | Parsed all five PowerShell blocks, checked all 13 keys from .env.example against the table, and validated the published proxy configuration with Caddy. |
+| Local production-profile rehearsal | Built and started isolated PostgreSQL, Redis, Java, nginx and Caddy services using temporary credentials and the prod profile. For this rehearsal Caddy ran on the fixture network with internal service addresses, a loopback HTTPS port and its local CA. Verified Secure cookies, SameSite=Lax and the exact allowed origin in the running configuration. |
+| HTTPS and session smoke checks | A TLS client trusting the fixture CA saw health UP, HTTP 200 for the registration page and WebSocket support on /ws/info. Verified host-only cookie attributes and paths, HttpOnly refresh token, readable CSRF token, HTTP 403 for missing CSRF or foreign Origin, successful rotation, HTTP 204 on logout and HTTP 401 when presenting the revoked refresh token. |
+| Backend | `./mvnw.cmd -B -ntp verify` packaged the application. All 18 unit and 69 integration tests passed with zero failures, errors or skips. |
+| Frontend and browser | Lint, all 23 Vitest tests, strict TypeScript checking and the production build passed. Both Playwright Chromium workflows passed over local HTTPS in 12.6 seconds, including live delivery, invitation acceptance and foreign-project denial. Chromium trusted the rehearsal certificate via a test-process public-key pin. |
+
+The stale-drag browser check originally depended on keyboard focus and the drop target surviving a tab switch. The target was still the original column during a failed run. The test now holds the actual outgoing move until the second editor commits, then requires the real API to return 409 and the board to recover. The separate keyboard move and persisted-state checks still run.
+
+Removed the isolated services, volumes and temporary env file. Public VM provisioning, DNS, public certificate issuance, managed-service connections, restore testing and smoke checks on a real host remain operator steps. No cloud deployment was performed. Phase 13 is ready for review.
