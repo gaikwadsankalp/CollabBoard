@@ -291,3 +291,24 @@ PowerShell reported Temurin Java 21.0.12.1, Maven Wrapper 3.10.1, Node 24.14.0, 
 | Isolated Compose build and `npm --prefix frontend run e2e` | Both Edge Playwright workflows passed in 17.3 seconds on port 13011. The proxied health endpoint returned UP. Removed the isolated stack and its fixture volume afterward. |
 
 Verification was local on Windows with Microsoft Edge. Firefox and Safari were outside this run. JaCoCo was optional and no line-coverage percentage was measured. Phase 11 is complete and ready for review.
+
+## Phase 12 — 23 November 2026
+
+Started on clean local master at `a1c39c2`. Reviewed the original plan, master prompt, architecture, README, prior results, Dockerfiles and Compose definitions. Local tools were Temurin Java 21.0.12.1, Maven Wrapper 3.10.1, npm 11.9.0, Docker 29.8.1 (Linux containers), Compose 5.5.1 and Git 2.54.0.windows.1. Used an isolated Node 26.13.1 installation for current-LTS frontend verification alongside the machine’s Node 24.14.0 installation.
+
+The two application images carry their own HTTP health checks. nginx now starts as its service user, listens on port 8080 inside the container and renders the runtime upstream configuration under /tmp. Host port 3000 and the same-origin API and WebSocket routes remain available. Compose explicitly runs PostgreSQL and Redis under their service accounts. All four services drop all capabilities and enable no-new-privileges.
+
+Added a push and pull-request workflow with four Ubuntu jobs. They run Maven verify with Java 21 and Maven caching, clean frontend checks with current Node LTS, Chromium workflows against Compose using disposable credentials, and standalone builds of both application images with default-user assertions. A failed browser run uploads its HTML report. The workflow contains no publishing or deployment step.
+
+| Verification | Observed result |
+| --- | --- |
+| Compose cold start | Used the dedicated project `collabboard-phase12-check`. Ran `docker compose -p collabboard-phase12-check down -v`, checked that its database volume was absent, then ran `docker compose -p collabboard-phase12-check up --build -d --wait --wait-timeout 180`. Flyway applied three migrations to fresh PostgreSQL. All four services were healthy. Direct and proxied health returned UP and the SPA registration route returned HTTP 200. Removed the fixture stack and its volume after the tests. |
+| Runtime privileges and image builds | Inspected /proc/1/status in each running container. PostgreSQL and Redis used UID 999, Java used 10001 and nginx used 101. Every service reported zero effective capabilities and NoNewPrivs=1. Both standalone docker build commands succeeded. Starting each application image with its default user independently confirmed the Java and nginx UIDs. |
+| Backend | `./mvnw.cmd -B verify` passed 18 unit and 69 integration tests using PostgreSQL 16 and Redis 7 in Testcontainers. Zero failures, errors or skips. Maven packaged the application. |
+| Frontend | `npm ci`, `npm run lint`, `npm test` and `npm run build` succeeded from frontend. All 23 Vitest tests passed. Strict TypeScript checks and Vite bundling passed. |
+| Browser | Installed the Playwright Chromium browser. Both workflows passed in 12.4 seconds against the rebuilt stack with the line and HTML reporters. Verified that playwright-report/index.html was generated. |
+| Workflow | actionlint 1.7.12 validated the YAML with zero diagnostics. It read only the workflow text over stdin. The hosted workflow is **not yet executed on GitHub**. Hosted caches and failure-artifact upload require an actual Actions run. |
+
+Two verification failures led to changes. The base nginx configuration attempted to write its PID under /run and the non-root process exited. The image now supplies an explicit writable PID path. The first Chromium run exposed a race between keyboard pickup, destination feedback and drop. The test now observes the active drag and highlighted destination before dropping, with the original persistence and conflict assertions intact.
+
+Phase 12 is complete and ready for review.

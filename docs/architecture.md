@@ -107,3 +107,11 @@ The protected workspace loads as a separate JavaScript chunk after session resto
 Tailwind theme tokens define the neutral palette, green accent, borders and panel radius. Shared form and dialog components preserve native constraint validation and modal keyboard behavior. Field errors are associated with the invalid control and preserve existing help text. Mutation feedback uses dismissible live messages. The rendering error boundary provides a recovery link. Loading indicators respect reduced-motion preferences.
 
 Board columns wrap from four to two to one. Task cards pair text with priority, assignment and due-date indicators. The notification bell renders in the top bar while its state and subscription remain scoped to the authorized, mounted board. Moving between viewports changes presentation without reconnecting the project or changing permissions.
+
+## Container runtime and CI
+
+Compose runs the database and cache under their image-provided service accounts, Java under UID 10001 and nginx under its nginx account. All four drop Linux capabilities and use no-new-privileges. PostgreSQL keeps its data on the named volume. nginx listens on container port 8080, mapped to loopback port 3000 on the host. At startup, nginx renders only the BACKEND_URL environment variable into its proxy template under /tmp/nginx-conf. Its PID file is under /tmp. The bundled static site, template and global nginx configuration are root-owned.
+
+PostgreSQL readiness and Redis PING gate backend startup. The backend image probes aggregate Actuator health before Compose starts nginx. The frontend image separately probes the static index. A healthy frontend indicates that nginx serves the SPA. The proxied /api/health endpoint reports backend and dependency health.
+
+The push and pull-request workflow uses separate Ubuntu jobs for Maven verification, frontend verification on current Node LTS, Chromium end-to-end tests against Compose, and independent application image builds. Each browser job generates its own temporary database and JWT secrets. Only failed runs upload the Playwright HTML report, with seven-day retention. The workflow has read-only repository permissions.

@@ -169,3 +169,29 @@ The sidebar contains the organization switcher, Overview, Projects and Settings.
 The board uses four columns on wide screens, two at intermediate widths and one on phones. Use the Move handle with a pointer, or focus it and press Space, an arrow key and Space to drop. The task editor also provides a Status selector. Cards label overdue dates in text. The Overview page shows status, priority, overdue and assignment counts, with recent activity underneath.
 
 Run `npm --prefix frontend run lint`, `npm --prefix frontend test` and `npm --prefix frontend run build` for frontend checks. The Playwright suite exercises desktop, phone and tablet viewports and saves board screenshots to its local test-results directory.
+
+## Continuous integration and container checks
+
+The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests. It checks the Java 21 backend with Maven and Testcontainers, runs frontend lint, tests and the production build on current Node LTS, runs Chromium against a fresh Compose stack, and builds both runtime images independently. A failed browser run uploads its HTML report as `playwright-report`. CI status for this phase is recorded in [the progress log](docs/PROGRESS.md).
+
+To repeat the clean-start check locally, first free the documented loopback ports and configure the root .env using the setup instructions above. Use a dedicated Compose project name for this check. The down command deletes that project's database volume.
+
+```powershell
+docker compose -p collabboard-cold-check down -v
+docker compose -p collabboard-cold-check up --build -d --wait --wait-timeout 180
+docker compose -p collabboard-cold-check ps
+Invoke-RestMethod http://localhost:3000/api/health
+```
+
+To run the CI browser checks against this stack using the bundled Chromium browser, open PowerShell in the frontend directory.
+
+```powershell
+npm ci
+npx playwright install chromium
+$env:PLAYWRIGHT_HTML_OPEN = 'never'
+$env:E2E_BASE_URL = 'http://localhost:3000'
+Remove-Item Env:PLAYWRIGHT_CHANNEL -ErrorAction SilentlyContinue
+npm run e2e -- '--reporter=line,html'
+```
+
+Return to the repository root and run `docker compose -p collabboard-cold-check down -v` to remove the disposable stack and its fixtures.

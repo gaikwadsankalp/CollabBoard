@@ -1,6 +1,9 @@
 services:
   postgres:
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     image: postgres:16
+    user: postgres:postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -15,7 +18,10 @@ services:
       timeout: 3s
       retries: 20
   redis:
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     image: redis:7
+    user: redis:redis
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
@@ -24,6 +30,8 @@ services:
       timeout: 3s
       retries: 20
   backend:
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     build: ./backend
     env_file: .env
     environment:
@@ -37,17 +45,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
-      interval: 5s
-      timeout: 4s
-      retries: 20
   frontend:
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     build: ./frontend
     environment:
       BACKEND_URL: ${BACKEND_URL:-http://backend:8080}
     ports:
-      - "127.0.0.1:3000:80"
+      - "127.0.0.1:3000:8080"
     depends_on:
       backend:
         condition: service_healthy
