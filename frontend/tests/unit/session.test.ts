@@ -52,3 +52,25 @@ test('a rejected refresh clears memory without retrying the refresh endpoint', a
   expect(attempts).toBe(1)
   expect(localStorage.length + sessionStorage.length).toBe(0)
 })
+
+
+test('a rate-limited refresh preserves the current session and does not retry automatically', async () => {
+  const { api, signIn, refresh, getSession } = await import('../../src/api/auth')
+  const user = { id: 'user', name: 'Tester', email: 'tester@example.test' }
+  let attempts = 0
+  api.defaults.adapter = async config => {
+    const response: AxiosResponse = {
+      config, status: 200, statusText: 'OK', headers: new AxiosHeaders(),
+      data: { accessToken: 'first', user },
+    }
+    if (config.url === '/auth/login') return response
+    attempts++
+    throw new AxiosError('Rate limited', 'ERR_BAD_REQUEST', config, undefined, {
+      ...response, status: 429, headers: new AxiosHeaders({ 'retry-after': '60' }),
+    })
+  }
+  await signIn('login', user.email, 'password')
+  await expect(refresh()).rejects.toMatchObject({ response: { status: 429 } })
+  expect(getSession()?.accessToken).toBe('first')
+  expect(attempts).toBe(1)
+})

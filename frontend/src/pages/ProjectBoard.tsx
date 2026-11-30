@@ -5,6 +5,7 @@ import { useProjectEvents } from '../components/LiveConnection'
 import { TaskDiscussion } from '../components/TaskDiscussion'
 import { ProjectActivity } from '../components/ActivityFeed'
 import { TaskBoard } from '../components/TaskBoard'
+import { Avatar, IconBell, IconCalendar, IconComment, IconPlus, PriorityBadge } from '../components/Icons'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -70,6 +71,7 @@ function Board({ org, project, userId, notificationSlot }: { org: Organization; 
         await projects.delete(id)
         client.removeQueries({ queryKey: ['project', org.id, id], type: 'inactive' })
         void client.invalidateQueries({ queryKey: ['projects', org.id] })
+        void client.invalidateQueries({ queryKey: ['sidebar-projects', org.id] })
         navigate('/orgs/' + org.id + '/projects', { replace: true, state: { message: 'Project deleted.' } })
       }
     } catch (err) { setError(projectError(err)) } finally { setBusy(false) }
@@ -77,70 +79,192 @@ function Board({ org, project, userId, notificationSlot }: { org: Organization; 
   function card(t: Task) {
     const assignee = members.data?.find(m => m.userId === t.assigneeId)
     const name = t.assigneeId ? assignee?.name ?? 'Assigned' : 'Unassigned'
-    const overdue = t.dueDate && t.status !== 'DONE' && t.dueDate < new Date().toISOString().slice(0,10)
-    return <><strong className={live.highlight === t.id ? 'live-highlight' : undefined}>{t.title}</strong>
-      {t.description && <p>{t.description}</p>}
-      <div className="task-meta"><span className={'priority priority-' + t.priority.toLowerCase()}>{t.priority}</span>
-        <span><i className="avatar" aria-hidden="true">{t.assigneeId ? name.charAt(0).toUpperCase() : '–'}</i>{name}</span>
-        {t.dueDate && <time dateTime={t.dueDate} className={overdue ? 'overdue' : ''}>{overdue ? 'Overdue' : 'Due'} · {t.dueDate}</time>}</div>
-      {list && <p>{columnNames[t.status]}</p>}
-      <div className="actions"><button className="secondary" onClick={() => setDiscussion(t)}>Discussion</button>{(manager || t.createdBy === userId || t.assigneeId === userId) &&
-        <button className="secondary" disabled={!members.data || busy} onClick={() => setForm({ status: t.status, task: t })}>Edit task</button>}
-        {(manager || t.createdBy === userId) && <button className="secondary" disabled={busy} onClick={() => remove(t)}>Delete task</button>}</div>
-    </>
+    const overdue = t.dueDate && t.status !== 'DONE' && t.dueDate < new Date().toISOString().slice(0, 10)
+    return (
+      <>
+        <div className="task-card-top">
+          <strong className={live.highlight === t.id ? 'live-highlight' : undefined}>{t.title}</strong>
+        </div>
+        {t.description && <p className="task-card-desc">{t.description}</p>}
+        <div className="task-meta">
+          <PriorityBadge priority={t.priority} />
+          <span className="task-assignee">
+            <Avatar name={t.assigneeId ? name : null} size="xs" />
+            {name}
+          </span>
+          {t.dueDate && (
+            <time dateTime={t.dueDate} className={'task-due' + (overdue ? ' overdue' : '')}>
+              <IconCalendar />{overdue ? 'Overdue' : 'Due'} · {t.dueDate}
+            </time>
+          )}
+        </div>
+        {list && <p className="text-xs font-medium text-[#737373] mt-2 mb-0">{columnNames[t.status]}</p>}
+        <div className="task-card-actions">
+          <button className="ghost task-action" aria-label="Discussion" title="Discussion" onClick={() => setDiscussion(t)}>
+            <span aria-hidden="true"><IconComment /></span><span className="sr-only">Discussion</span>
+          </button>
+          {(manager || t.createdBy === userId || t.assigneeId === userId) && (
+            <button className="ghost task-action" aria-label="Edit task" title="Edit task" disabled={!members.data || busy} onClick={() => setForm({ status: t.status, task: t })}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m14 5 5 5M4 20l5-1 12-12a2.1 2.1 0 0 0-4-4L5 15l-1 5Z" /></svg>
+              <span className="sr-only">Edit task</span>
+            </button>
+          )}
+          {(manager || t.createdBy === userId) && (
+            <button className="ghost task-action task-action-delete" aria-label="Delete task" title="Delete task" disabled={busy} onClick={() => remove(t)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" /></svg>
+              <span className="sr-only">Delete task</span>
+            </button>
+          )}
+        </div>
+      </>
+    )
   }
   function filter(key: keyof Filters, value: string) { setPage(0); setFilters(old => ({ ...old, [key]: value })) }
-  const bell = <div className="notifications"><button className="secondary" aria-label={'Notifications (' + live.unseen + ')'} aria-expanded={notifications} onClick={() => { setNotifications(!notifications); live.markRead() }}>
-        <span aria-hidden="true">🔔</span> {live.unseen}</button>
-    {notifications && <section aria-label="Live notifications">{live.notices.length ?
-      <ol>{live.notices.map((text,index) => <li key={index}>{text}</li>)}</ol> : <p>No updates from teammates yet.</p>}</section>}
+  const bell = (
+    <div className="notifications">
+      <button className="secondary" aria-label={'Notifications (' + live.unseen + ')'} aria-expanded={notifications} onClick={() => { setNotifications(!notifications); live.markRead() }}>
+        <IconBell /> {live.unseen}
+      </button>
+      {notifications && (
+        <section aria-label="Live notifications">
+          {live.notices.length ? <ol>{live.notices.map((text, index) => <li key={index}>{text}</li>)}</ol> : <p className="m-0 text-[#737373]">No updates from teammates yet.</p>}
+        </section>
+      )}
     </div>
-  return <section className="project-detail">
-    <Link to={'/orgs/' + org.id + '/projects'}>All projects</Link><h1>{project.name}</h1>
-    {notificationSlot ? createPortal(bell, notificationSlot) : bell}
-    <p className="board-status">{live.ready ? 'Board synced' : 'Connecting to board'}</p>
-    <span className="latest-notice" aria-live="polite">{live.notices[0]}</span>
-    {project.description && <p>{project.description}</p>}
-    {manager && <div className="actions"><button className="secondary" onClick={() => setEditing(true)}>Edit project</button>
-      <button className="secondary" disabled={busy} onClick={() => remove()}>Delete project</button></div>}
-    <Feedback error={error} message={message} />
-    {members.isError && <p role="alert">{projectError(members.error)}</p>}
-    <div className="section-heading"><h2>Tasks{board.data && ' (' + statuses.reduce((n,s) => n + board.data[s].totalElements, 0) + ')'}</h2>
-      <button onClick={() => setList(!list)}>{list ? 'View board' : 'Search and filter tasks'}</button></div>
-    {list ? <>
-      <div className="filters"><label>Search title<input value={titleSearch} onChange={e => { setPage(0); setTitleSearch(e.target.value) }} /></label>
-        <label>Status<select value={filters.status} onChange={e => filter('status', e.target.value)}><option value="">All statuses</option>
-          {statuses.map(s => <option key={s} value={s}>{columnNames[s]}</option>)}</select></label>
-        <label>Priority<select value={filters.priority} onChange={e => filter('priority', e.target.value)}><option value="">All priorities</option>
-          {priorities.map(p => <option key={p}>{p}</option>)}</select></label>
-        <label>Assignee<select value={filters.assigneeId} onChange={e => filter('assigneeId', e.target.value)}><option value="">All assignees</option>
-          {members.data?.map(m => <option key={m.id} value={m.userId}>{m.name}</option>)}</select></label>
-        <label>Sort tasks<select value={filters.sort} onChange={e => filter('sort', e.target.value)}><option value="createdAt,desc">Newest first</option>
-          <option value="title,asc">Title A–Z</option><option value="dueDate,asc">Due date</option></select></label></div>
-      {tasks.isPending ? <p className="loading" role="status">Loading tasks…</p> : tasks.isError ? <p role="alert">{projectError(tasks.error)}</p> :
-        <>{tasks.data.content.length ? <ul>{tasks.data.content.map(t => <li className="task-card" key={t.id}>{card(t)}</li>)}</ul> : <div className="empty"><p>No matching tasks.</p>
-          <button className="secondary" onClick={() => { setTitleSearch(''); setFilters(initialFilters); setPage(0); setList(false) }}>Return to board</button></div>}
-          <Pager page={page} pages={tasks.data.totalPages} change={setPage} /></>}
-    </> : board.isPending ? <p className="loading" role="status">Loading board…</p> : board.isError ? <p role="alert">{projectError(board.error)}</p> :
-      <TaskBoard board={board.data} card={card} canMove={t => !busy && (manager || t.createdBy === userId || t.assigneeId === userId)}
-        add={members.data ? status => setForm({ status }) : undefined} showAll={s => { setList(true); filter('status', s) }}
-        reload={async () => { await Promise.all([client.invalidateQueries({ queryKey: ['board', id] }),
-          client.invalidateQueries({ queryKey: ['tasks', id] }), client.invalidateQueries({ queryKey: ['activity', id] })]) }}
-        report={(text, failed) => { setError(failed ? text : ''); setMessage(failed ? '' : text) }} />}
-    <button className="secondary" aria-expanded={activity} onClick={() => setActivity(!activity)}>{activity ? 'Hide project activity' : 'Show project activity'}</button>
-    {activity && <ProjectActivity project={id} />}
-    {discussion && <FormDialog title={discussion.title} close={() => setDiscussion(null)}>
-      <TaskDiscussion task={discussion} user={userId} manager={manager} />
-      <button type="button" onClick={() => setDiscussion(null)}>Close</button>
-    </FormDialog>}
-    {form && members.data && <TaskForm project={id} task={form.task} status={form.status} members={members.data}
-      close={() => setForm(null)} saved={() => changed(form.task ? 'Task updated.' : 'Task created.')} >
-      {form.task && <TaskDiscussion task={form.task} user={userId} manager={manager} />}
-    </TaskForm>}
-    {editing && <ProjectForm org={org.id} project={project} close={() => setEditing(false)} saved={updated => {
-      client.setQueryData(['project', org.id, id], updated)
-      void client.invalidateQueries({ queryKey: ['projects', org.id] })
-      setEditing(false); setMessage('Project updated.')
-    }} />}
-  </section>
+  )
+  const totalTasks = board.data ? statuses.reduce((n, s) => n + board.data[s].totalElements, 0) : null
+  const memberPreview = members.data?.slice(0, 3) ?? []
+  const extraMembers = Math.max(0, (members.data?.length ?? 0) - 3)
+
+  return (
+    <section className="project-detail">
+      <div className="breadcrumb">
+        <Link to={'/orgs/' + org.id + '/projects'}>All projects</Link>
+        <span aria-hidden="true">/</span>
+        <span>{project.name}</span>
+      </div>
+
+      <div className="page-header mb-3">
+        <div>
+          <h1>{project.name}</h1>
+          {project.description && <p className="page-subtitle">{project.description}</p>}
+          <div className="flex items-center gap-3 flex-wrap mt-2">
+            <p className="board-status m-0">{live.ready ? 'Board synced' : 'Connecting to board'}</p>
+            <span className="latest-notice" aria-live="polite">{live.notices[0]}</span>
+          </div>
+        </div>
+        <div className="board-header-right">
+          {memberPreview.length > 0 && (
+            <div className="avatar-stack" aria-hidden="true">
+              {memberPreview.map(m => <Avatar key={m.id} name={m.name} size="sm" />)}
+              {extraMembers > 0 && <span className="avatar-overflow">+{extraMembers}</span>}
+            </div>
+          )}
+          {manager && (
+            <>
+              <button className="secondary" onClick={() => setEditing(true)}>Edit project</button>
+              <button className="secondary" disabled={busy} onClick={() => remove()}>Delete project</button>
+            </>
+          )}
+          {members.data && (
+            <button onClick={() => setForm({ status: 'TODO' })}>
+              <IconPlus />New task
+            </button>
+          )}
+        </div>
+      </div>
+
+      {notificationSlot ? createPortal(bell, notificationSlot) : bell}
+      <Feedback error={error} message={message} />
+      {members.isError && <p role="alert">{projectError(members.error)}</p>}
+
+      <div className="underline-tabs">
+        <div className="underline-tab-list">
+          <button type="button" className={'tab-btn' + (!list ? ' active' : '')} onClick={() => setList(false)}>
+            {list ? 'View board' : 'Board'}
+          </button>
+          <button type="button" className={'tab-btn' + (list ? ' active' : '')} onClick={() => setList(true)}>
+            Search and filter tasks
+          </button>
+          <button type="button" className={'tab-btn' + (activity ? ' active' : '')} aria-expanded={activity} onClick={() => setActivity(!activity)}>
+            {activity ? 'Hide project activity' : 'Show project activity'}
+          </button>
+        </div>
+        <h2 className="m-0 text-xs font-medium text-[#737373] pb-2">
+          Tasks{totalTasks !== null && ' (' + totalTasks + ')'}
+        </h2>
+      </div>
+
+      {list ? (
+        <>
+          <div className="filters">
+            <label>Search title<input placeholder="Search tasks…" value={titleSearch} onChange={e => { setPage(0); setTitleSearch(e.target.value) }} /></label>
+            <label>Status<select value={filters.status} onChange={e => filter('status', e.target.value)}><option value="">All statuses</option>
+              {statuses.map(s => <option key={s} value={s}>{columnNames[s]}</option>)}</select></label>
+            <label>Priority<select value={filters.priority} onChange={e => filter('priority', e.target.value)}><option value="">All priorities</option>
+              {priorities.map(p => <option key={p}>{p}</option>)}</select></label>
+            <label>Assignee<select value={filters.assigneeId} onChange={e => filter('assigneeId', e.target.value)}><option value="">All assignees</option>
+              {members.data?.map(m => <option key={m.id} value={m.userId}>{m.name}</option>)}</select></label>
+            <label>Sort tasks<select value={filters.sort} onChange={e => filter('sort', e.target.value)}><option value="createdAt,desc">Newest first</option>
+              <option value="title,asc">Title A–Z</option><option value="dueDate,asc">Due date</option></select></label>
+          </div>
+          {tasks.isPending ? <p className="loading" role="status">Loading tasks…</p> : tasks.isError ? <p role="alert">{projectError(tasks.error)}</p> : (
+            <>
+              {tasks.data.content.length ? (
+                <ul className="task-list-view">{tasks.data.content.map(t => <li className="task-card" key={t.id}>{card(t)}</li>)}</ul>
+              ) : (
+                <div className="empty">
+                  <p className="m-0 font-medium text-[#171717]">No matching tasks.</p>
+                  <button className="secondary mt-3" onClick={() => { setTitleSearch(''); setFilters(initialFilters); setPage(0); setList(false) }}>Return to board</button>
+                </div>
+              )}
+              <Pager page={page} pages={tasks.data.totalPages} change={setPage} />
+            </>
+          )}
+        </>
+      ) : board.isPending ? (
+        <p className="loading" role="status">Loading board…</p>
+      ) : board.isError ? (
+        <p role="alert">{projectError(board.error)}</p>
+      ) : (
+        <TaskBoard board={board.data} card={card} canMove={t => !busy && (manager || t.createdBy === userId || t.assigneeId === userId)}
+          add={members.data ? s => setForm({ status: s }) : undefined} showAll={s => { setList(true); filter('status', s) }}
+          reload={async () => {
+            await Promise.all([
+              client.invalidateQueries({ queryKey: ['board', id] }),
+              client.invalidateQueries({ queryKey: ['tasks', id] }),
+              client.invalidateQueries({ queryKey: ['activity', id] }),
+            ])
+          }}
+          report={(text, failed) => { setError(failed ? text : ''); setMessage(failed ? '' : text) }} />
+      )}
+
+      {activity && <ProjectActivity project={id} />}
+
+      {discussion && (
+        <FormDialog title={discussion.title} className="task-dialog" close={() => setDiscussion(null)}>
+          <TaskDiscussion task={discussion} user={userId} manager={manager} />
+          <div className="actions justify-end mt-4 pt-3 border-t border-[#EFEFEF]">
+            <button type="button" className="secondary" onClick={() => setDiscussion(null)}>Close</button>
+          </div>
+        </FormDialog>
+      )}
+
+      {form && members.data && (
+        <TaskForm project={id} task={form.task} status={form.status} members={members.data}
+          close={() => setForm(null)} saved={() => changed(form.task ? 'Task updated.' : 'Task created.')}>
+          {form.task && <TaskDiscussion task={form.task} user={userId} manager={manager} />}
+        </TaskForm>
+      )}
+
+      {editing && (
+        <ProjectForm org={org.id} project={project} close={() => setEditing(false)} saved={updated => {
+          client.setQueryData(['project', org.id, id], updated)
+          void client.invalidateQueries({ queryKey: ['projects', org.id] })
+          void client.invalidateQueries({ queryKey: ['sidebar-projects', org.id] })
+          setEditing(false); setMessage('Project updated.')
+        }} />
+      )}
+    </section>
+  )
 }

@@ -1,20 +1,28 @@
-import { Component, useEffect, useId, useRef, useState, type FormHTMLAttributes, type ReactNode } from 'react'
+import { Component, useEffect, useId, useLayoutEffect, useRef, useState, type FormHTMLAttributes, type ReactNode } from 'react'
 
-export function Modal({ title, close, children, drawer = false }: {
-  title: string; close: () => void; children: ReactNode; drawer?: boolean
+export function Modal({ title, close, children, drawer = false, className }: {
+  title: string; close: () => void; children: ReactNode; drawer?: boolean; className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
     const path = window.location.pathname
     const trigger = document.activeElement
-    dialog.showModal()
+    if (!dialog.open) dialog.showModal()
     return () => {
-      if (dialog.isConnected && dialog.open) dialog.close()
-      if (window.location.pathname === path && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
+      if (dialog.isConnected && dialog.open && typeof dialog.close === 'function') dialog.close()
+      if (window.location.pathname === path && trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus()
+        window.setTimeout(() => {
+          if (window.location.pathname === path && trigger.isConnected
+            && (!document.activeElement || document.activeElement === document.body)) {
+            trigger.focus()
+          }
+        }, 0)
+      }
     }
   }, [])
-  return <dialog ref={ref} className={drawer ? 'drawer' : 'form-dialog'} aria-label={title}
+  return <dialog ref={ref} className={[drawer ? 'drawer' : 'form-dialog', className].filter(Boolean).join(' ')} aria-label={title}
     onCancel={e => { e.preventDefault(); close() }}>
     <h2>{title}</h2>{children}
   </dialog>

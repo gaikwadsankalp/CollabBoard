@@ -1,4 +1,5 @@
 import { ValidatedForm } from '../components/Interface'
+import { BrandMark } from '../components/Icons'
 import { useState, type FormEvent } from 'react'
 import axios from 'axios'
 import { Link, Navigate, useLocation } from 'react-router-dom'
@@ -34,20 +35,27 @@ export function AuthPage({ register, signedIn }: { register: boolean; signedIn: 
     } finally { setBusy(false) }
   }
 
-  return <main className="public-card">
-    <p className="brand">CollabBoard</p>
-    <h1 className="mb-7 text-3xl font-semibold tracking-tight">{title}</h1>
-    <ValidatedForm onSubmit={submit} className="grid gap-5">
-      {register && <label>Name<input name="name" autoComplete="name" required maxLength={100} /></label>}
-      <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={255} /></label>
-      <label>Password<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'}
-        aria-describedby={register ? 'password-guidance' : undefined} required minLength={register ? 8 : 1} maxLength={72} /></label>
-      {register && <p id="password-guidance" className="text-sm text-stone-600">Use at least 8 characters.</p>}
-      {error && <p role="alert" className="text-red-800">{error}</p>}
-      <button disabled={busy}>{busy ? 'Please wait…' : title}</button>
-    </ValidatedForm>
-    <Link state={invite ? { invite } : null} className="mt-6 inline-block text-emerald-800 underline" to={register ? '/login' : '/register'}>
-      {register ? 'Sign in to an existing account' : 'Create an account'}
-    </Link>
-  </main>
+  return (
+    <div className="auth-shell">
+      <main className="public-card">
+        <p className="brand"><BrandMark />CollabBoard</p>
+        <h1>{title}</h1>
+        <p className="public-subtitle">
+          {register ? 'Set up your account to collaborate with your team.' : 'Sign in to access your organizations and boards.'}
+        </p>
+        <ValidatedForm onSubmit={submit}>
+          {register && <label>Name<input name="name" autoComplete="name" required maxLength={100} /></label>}
+          <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={255} /></label>
+          <label>Password<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'}
+            aria-describedby={register ? 'password-guidance' : undefined} required minLength={register ? 8 : 1} maxLength={72} /></label>
+          {register && <p id="password-guidance" className="text-xs text-[#737373] m-0">Use at least 8 characters.</p>}
+          {error && <p role="alert" className="alert-banner m-0">{error}</p>}
+          <button disabled={busy} className="w-full mt-1">{busy ? 'Please wait…' : title}</button>
+        </ValidatedForm>
+        <Link state={invite ? { invite } : null} className="auth-footer-link" to={register ? '/login' : '/register'}>
+          {register ? 'Sign in to an existing account' : 'Create an account'}
+        </Link>
+      </main>
+    </div>
+  )
 }

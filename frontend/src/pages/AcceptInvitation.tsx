@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { organizationError, organizations } from '../api/organizations'
 import type { Account } from '../types/auth'
 import { signOut } from '../api/auth'
+import { BrandMark } from '../components/Icons'
 
 export function AcceptInvitation({ user }: { user?: Account }) {
   const [params] = useSearchParams()
@@ -17,16 +18,35 @@ export function AcceptInvitation({ user }: { user?: Account }) {
     finally { setBusy(false) }
   }
   const back = { invite: token }
-  return <main className="public-card grid gap-5">
-    <h1 className="text-3xl font-semibold">Organization invitation</h1>
-    {!/^[\w-]{43}$/.test(token) ? <p role="alert">Invalid invitation link.</p> : user ? <>
-      <p>Accept as {user.email}</p><button disabled={busy} onClick={accept}>Join organization</button>
-      <button className="secondary" disabled={busy} onClick={async () => {
-        setBusy(true)
-        try { await signOut() } catch { setError('Sign out failed. Please try again.') } finally { setBusy(false) }
-      }}>Switch account</button>
-    </> : <><p>Sign in or register with the email address on your invitation.</p>
-      <Link to="/login" state={back}>Sign in</Link><Link to="/register" state={back}>Create an account</Link></>}
-    {error && <p role="alert">{error}</p>}
-  </main>
+  return (
+    <div className="auth-shell">
+      <main className="public-card grid gap-4">
+        <p className="brand mb-1"><BrandMark />CollabBoard</p>
+        <h1>Organization invitation</h1>
+        {!/^[\w-]{43}$/.test(token) ? (
+          <p role="alert" className="alert-banner m-0">Invalid invitation link.</p>
+        ) : user ? (
+          <>
+            <p className="public-subtitle mb-0">Accept as <strong>{user.email}</strong></p>
+            <div className="grid gap-2">
+              <button disabled={busy} onClick={accept}>Join organization</button>
+              <button className="secondary" disabled={busy} onClick={async () => {
+                setBusy(true)
+                try { await signOut() } catch { setError('Sign out failed. Please try again.') } finally { setBusy(false) }
+              }}>Switch account</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="public-subtitle mb-0">Sign in or register with the email address on your invitation.</p>
+            <div className="flex gap-4">
+              <Link className="auth-footer-link mt-0" to="/login" state={back}>Sign in</Link>
+              <Link className="auth-footer-link mt-0" to="/register" state={back}>Create an account</Link>
+            </div>
+          </>
+        )}
+        {error && <p role="alert" className="alert-banner m-0">{error}</p>}
+      </main>
+    </div>
+  )
 }

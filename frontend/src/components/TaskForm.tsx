@@ -39,34 +39,89 @@ export function TaskForm({ project, task, status, members, close, saved, childre
     try { setBase(await projects.task(base.id)); setConflict(undefined) }
     catch (err) { setError(projectError(err)) } finally { setBusy(false) }
   }
-  return <FormDialog title={task ? 'Edit task' : 'Create task'} close={() => { if (!busy) close() }}>
-    {conflict ? <section aria-label="Resolve task conflict"><p role="alert">This task changed while you were editing.</p>
-      <table><thead><tr><th>Field</th><th>Your draft</th><th>Current task</th></tr></thead>
-        <tbody>{fields.map(k => <tr key={k}><th>{labels[k]}</th><td>{display(k, conflict.draft[k])}</td>
-          <td>{display(k, conflict.server[k])}</td></tr>)}</tbody></table>
-      {error && <p role="alert">{error}</p>}
-      <div className="actions"><button disabled={busy} onClick={() => save(conflict.draft, conflict.server.version)}>Keep mine</button>
-        <button disabled={busy} onClick={useLatest}>Use theirs</button>
-        <button disabled={busy} onClick={close}>Cancel</button></div>
-    </section> : <ValidatedForm key={base?.version} onSubmit={async e => {
-      e.preventDefault()
-      const fields = new FormData(e.currentTarget)
-      const text = (key: string) => String(fields.get(key) ?? '')
-      const input = { title: text('title'), description: text('description') || null, status: text('status') as Status,
-        priority: text('priority') as Priority, assigneeId: text('assigneeId') || null, dueDate: text('dueDate') || null }
-      if (!input.title.trim()) { setError('Enter a task title.'); return }
-      await save(input)
-    }}>
-      <label>Title<input name="title" defaultValue={base?.title} required maxLength={200} autoFocus /></label>
-      <label>Description<textarea name="description" defaultValue={base?.description ?? ''} maxLength={10000} /></label>
-      <label>Status<select name="status" defaultValue={base?.status ?? status}>{statuses.map(s => <option key={s} value={s}>{columnNames[s]}</option>)}</select></label>
-      <label>Priority<select name="priority" defaultValue={base?.priority ?? 'MEDIUM'}>{priorities.map(p => <option key={p}>{p}</option>)}</select></label>
-      <label>Assignee<select name="assigneeId" defaultValue={base?.assigneeId ?? ''}><option value="">Unassigned</option>
-        {members.map(m => <option key={m.userId} value={m.userId}>{m.name} ({m.email})</option>)}</select></label>
-      <label>Due date<input type="date" name="dueDate" defaultValue={base?.dueDate ?? ''} /></label>
-      {error && <p role="alert">{error}</p>}<div className="actions"><button disabled={busy}>Save task</button>
-        <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button></div>
-    </ValidatedForm>}
-    {!conflict && children}
-  </FormDialog>
+  return (
+    <FormDialog title={task ? 'Edit task' : 'Create task'} className="task-dialog" close={() => { if (!busy) close() }}>
+      {conflict ? (
+        <section aria-label="Resolve task conflict" className="conflict-panel">
+          <p role="alert" className="alert-banner m-0">This task changed while you were editing.</p>
+          <div className="overflow-x-auto border border-[#E5E5E5] rounded-md">
+            <table>
+              <thead>
+                <tr><th>Field</th><th>Your draft</th><th>Current task</th></tr>
+              </thead>
+              <tbody>
+                {fields.map(k => (
+                  <tr key={k}>
+                    <th>{labels[k]}</th>
+                    <td>{display(k, conflict.draft[k])}</td>
+                    <td>{display(k, conflict.server[k])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {error && <p role="alert" className="alert-banner m-0">{error}</p>}
+          <div className="actions justify-end pt-2 border-t border-[#EFEFEF]">
+            <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button>
+            <button type="button" className="secondary" disabled={busy} onClick={useLatest}>Use theirs</button>
+            <button type="button" disabled={busy} onClick={() => save(conflict.draft, conflict.server.version)}>Keep mine</button>
+          </div>
+        </section>
+      ) : (
+        <ValidatedForm key={base?.version} onSubmit={async e => {
+          e.preventDefault()
+          const formFields = new FormData(e.currentTarget)
+          const text = (key: string) => String(formFields.get(key) ?? '')
+          const input = { title: text('title'), description: text('description') || null, status: text('status') as Status,
+            priority: text('priority') as Priority, assigneeId: text('assigneeId') || null, dueDate: text('dueDate') || null }
+          if (!input.title.trim()) { setError('Enter a task title.'); return }
+          await save(input)
+        }}>
+          <div className="task-detail-grid">
+            <div className="task-detail-main">
+              <label>
+                Title
+                <input name="title" className="text-base font-medium" defaultValue={base?.title} required maxLength={200} autoFocus />
+              </label>
+              <label>
+                Description
+                <textarea name="description" className="min-h-[7.5rem]" defaultValue={base?.description ?? ''} maxLength={10000} />
+              </label>
+              {error && <p role="alert" className="alert-banner m-0">{error}</p>}
+            </div>
+            <div className="task-detail-sidebar">
+              <label>
+                Status
+                <select name="status" defaultValue={base?.status ?? status}>
+                  {statuses.map(s => <option key={s} value={s}>{columnNames[s]}</option>)}
+                </select>
+              </label>
+              <label>
+                Priority
+                <select name="priority" defaultValue={base?.priority ?? 'MEDIUM'}>
+                  {priorities.map(p => <option key={p}>{p}</option>)}
+                </select>
+              </label>
+              <label>
+                Assignee
+                <select name="assigneeId" defaultValue={base?.assigneeId ?? ''}>
+                  <option value="">Unassigned</option>
+                  {members.map(m => <option key={m.userId} value={m.userId}>{m.name} ({m.email})</option>)}
+                </select>
+              </label>
+              <label>
+                Due date
+                <input type="date" name="dueDate" defaultValue={base?.dueDate ?? ''} />
+              </label>
+              <div className="actions justify-end pt-3 mt-1 border-t border-[#EFEFEF]">
+                <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button>
+                <button disabled={busy}>{busy ? 'Saving…' : 'Save task'}</button>
+              </div>
+            </div>
+          </div>
+        </ValidatedForm>
+      )}
+      {!conflict && children && <div className="task-discussion-panel">{children}</div>}
+    </FormDialog>
+  )
 }
