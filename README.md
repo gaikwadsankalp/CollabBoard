@@ -18,6 +18,18 @@ CollabBoard combines a shared Kanban workspace with organization-scoped authoriz
 - Organization dashboards with Redis-backed statistics, overdue work and personal assignments.
 - Responsive workspace, accessible keyboard controls and session recovery after temporary authentication failures.
 
+## Screenshots
+
+The following images show the running application populated with fictional demonstration data (Nexus Labs, Platform Engineering). The 12 tasks are distributed across all four board columns.
+
+### Project board
+
+![Platform Engineering Kanban board](docs/screenshots/desktop-board.png)
+
+### Organization dashboard
+
+![Nexus Labs organization dashboard](docs/screenshots/dashboard.png)
+
 ## Architecture
 
 ```mermaid
