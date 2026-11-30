@@ -53,8 +53,7 @@ export function LiveConnection({ userId, children }: { userId: string; children:
 
 export function ConnectionStatus() {
   const connected = useContext(Connection)
-  return <span className={'connection ' + (connected ? 'online' : '')} role="status">
-    {connected ? 'Live connection online' : 'Live connection offline'}</span>
+  return <span role="status" aria-live="polite" className={connected ? undefined : 'connection'}>{!connected && 'Reconnecting…'}</span>
 }
 
 export function useProjectEvents(org: string, project: string, user: string) {
